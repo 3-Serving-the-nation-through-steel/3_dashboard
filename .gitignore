@@ -1,0 +1,32 @@
+# ── 데이터 (용량이 크고, 공개 저장소라 올리지 않아요) ──
+data/*
+!data/.gitkeep
+*.csv
+*.pkl
+*.parquet
+*.xlsx
+
+# ── 문서 원본 (노션·디스코드에서 공유해요) ──
+*.docx
+*.pptx
+*.pdf
+*.hwp
+
+# ── 노트북 (팀 규칙: .py / .md 만 올려요) ──
+*.ipynb
+.ipynb_checkpoints/
+
+# ── 비밀번호·API 키 (절대 올리면 안 돼요) ──
+.env
+.streamlit/secrets.toml
+
+# ── 파이썬이 자동으로 만드는 파일 ──
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# ── 컴퓨터·편집기가 자동으로 만드는 파일 ──
+.vscode/
+.DS_Store
+Thumbs.db
