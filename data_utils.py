@@ -1,6 +1,7 @@
 """데이터 불러오기와 계산: UI 코드와 독립적으로 수정 가능."""
-from pathlib import Path
 import json
+from pathlib import Path
+import re
 
 BASE = Path(__file__).resolve().parent
 VARIABLES = {
@@ -19,9 +20,26 @@ ANOMALY_NAMES = {
     "WorkRoll": "작업 롤 이상",
 }
 
+def _load_bundled_cases():
+    dashboard = (BASE / "dashboard.html").read_text(encoding="utf-8")
+    declaration = re.search(r"^\s*const\s+D\s*=\s*(?=\{)", dashboard, re.MULTILINE)
+    if declaration is None:
+        raise ValueError("dashboard.html에서 교육용 예제 데이터를 찾지 못했습니다.")
+    embedded, _ = json.JSONDecoder().raw_decode(dashboard, declaration.end())
+    aggregate = embedded["agg"]
+    return {
+        "cases": embedded["cases"],
+        "threshold": aggregate["final"]["thr"],
+        "normal_p95": aggregate["normal_p95"],
+    }
+
+
 def load_cases():
-    with (BASE / "data" / "cases.json").open(encoding="utf-8") as f:
-        data = json.load(f)
+    try:
+        with (BASE / "data" / "cases.json").open(encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        data = _load_bundled_cases()
     if not data.get("cases"):
         raise ValueError("학습 사례가 없습니다.")
     for case in data["cases"]:
