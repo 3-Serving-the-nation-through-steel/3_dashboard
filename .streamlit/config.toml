@@ -1,9 +1,21 @@
 [theme]
-base = "light"
-primaryColor = "#2466a6"
+base = "dark"
+showWidgetBorder = true
+
+[theme.light]
+primaryColor = "#126e64"
 backgroundColor = "#f4f7fa"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#172e45"
+textColor = "#17283b"
+borderColor = "#bdccd8"
+linkColor = "#126e64"
+chartCategoricalColors = ["#157e72", "#526c80", "#b75b24", "#426caa", "#954c90"]
 
-[server]
-address = "localhost"
+[theme.dark]
+primaryColor = "#75decb"
+backgroundColor = "#111c25"
+secondaryBackgroundColor = "#192833"
+textColor = "#eff4f7"
+borderColor = "#3a5361"
+linkColor = "#8fead7"
+chartCategoricalColors = ["#75decb", "#91a9bd", "#f4b783", "#99bff0", "#dfb1de"]

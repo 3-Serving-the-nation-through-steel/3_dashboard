@@ -1,0 +1,75 @@
+<details class="rw-theme-picker">
+    <summary>테마 선택</summary>
+    <div class="rw-theme-options" role="group" aria-label="화면 테마">
+        <button type="button" data-theme="Light" aria-pressed="false">밝게</button>
+        <button type="button" data-theme="Dark" aria-pressed="false">어둡게</button>
+    </div>
+</details>
+<script>
+(() => {
+    const picker = document.querySelector(".rw-theme-picker");
+    const app = document.querySelector('[data-testid="stApp"]');
+    if (!picker || !app || picker.dataset.ready) return;
+    picker.dataset.ready = "true";
+
+    window.rollWatchThemePicker?.abort();
+    const controller = new AbortController();
+    window.rollWatchThemePicker = controller;
+    const { signal } = controller;
+    const root = document.documentElement;
+    const summary = picker.querySelector("summary");
+    const options = [...picker.querySelectorAll("[data-theme]")];
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+
+    function syncTheme() {
+        const theme = getComputedStyle(app).colorScheme === "light" ? "light" : "dark";
+        if (root.dataset.rwTheme !== theme) root.dataset.rwTheme = theme;
+        for (const option of options) {
+            option.setAttribute("aria-pressed", String(option.dataset.theme.toLowerCase() === theme));
+        }
+    }
+
+    async function chooseTheme(theme, { initial = false } = {}) {
+        // Use the native choice so charts, widgets and browser preferences update together.
+        const menu = app.querySelector('[data-testid="stMainMenuButton"]');
+        if (!menu || root.classList.contains("rw-picking-theme")) return;
+        const returnFocus = initial ? document.activeElement : summary;
+        root.classList.add("rw-picking-theme");
+        try {
+            if (menu.getAttribute("aria-expanded") !== "true") menu.click();
+            await frame();
+            const option = document.querySelector(`[data-testid="stMainMenuItem-theme-${theme}"]`);
+            // An explicitly saved light or dark choice takes precedence over the app default.
+            const useDefault = document.querySelector('[data-testid="stMainMenuItem-theme-System"][aria-checked="true"]');
+            if (option && (!initial || useDefault)) option.click();
+            if (option || initial) {
+                if (menu.getAttribute("aria-expanded") === "true") menu.click();
+                await frame();
+                if (returnFocus === document.body) menu.blur();
+                else returnFocus?.focus({ preventScroll: true });
+                syncTheme();
+            }
+        } finally {
+            picker.open = false;
+            root.classList.remove("rw-picking-theme");
+        }
+    }
+
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(app, { attributes: true, attributeFilter: ["class"] });
+    signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+    syncTheme();
+    for (const option of options) {
+        option.addEventListener("click", () => chooseTheme(option.dataset.theme), { signal });
+    }
+    document.addEventListener("click", event => {
+        if (!picker.contains(event.target)) picker.open = false;
+    }, { signal });
+    picker.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || !picker.open) return;
+        picker.open = false;
+        summary.focus({ preventScroll: true });
+    }, { signal });
+    chooseTheme("Dark", { initial: true });
+})();
+</script>

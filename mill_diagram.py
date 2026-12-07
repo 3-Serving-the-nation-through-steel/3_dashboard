@@ -69,19 +69,19 @@ _HTML = f"""
 
 _CSS = """
 .mill {
-    --ink: #17283b;
-    --muted: #51667e;
-    --line: #dce5ee;
-    --metal: #7c92a9;
-    --accent: #245fa4;
-    --active: #eaf2fd;
-    --hover: #f3f7fc;
+    --ink: var(--rw-ink);
+    --muted: var(--rw-muted);
+    --line: var(--rw-line);
+    --metal: #8fa7b6;
+    --accent: var(--rw-accent);
+    --active: var(--rw-active);
+    --hover: var(--rw-surface-raised);
     box-sizing: border-box;
     width: 100%;
     padding: clamp(8px, 2vw, 22px);
     border: 1px solid var(--line);
     border-radius: 16px;
-    background: #fff;
+    background: var(--rw-surface);
     color: var(--ink);
     font-family: var(--st-font, sans-serif);
 }
@@ -99,7 +99,7 @@ _CSS = """
     position: relative;
     height: 1px;
     flex: 1;
-    background: #a5b6c8;
+    background: #78919e;
 }
 .mill-direction-line::after {
     content: "";
@@ -108,8 +108,8 @@ _CSS = """
     right: 0;
     width: 4px;
     height: 4px;
-    border-top: 1px solid #8196aa;
-    border-right: 1px solid #8196aa;
+    border-top: 1px solid #78919e;
+    border-right: 1px solid #78919e;
     transform: rotate(45deg);
 }
 .mill-stages {
@@ -142,7 +142,7 @@ _CSS = """
 }
 .mill-stage:hover::before { background: var(--hover); }
 .mill-stage[aria-pressed="true"]::before {
-    border-color: #98b9e3;
+    border-color: #4b998c;
     background: var(--active);
 }
 .mill-stage:focus-visible {
@@ -166,13 +166,13 @@ _CSS = """
 .mill-frame {
     position: absolute;
     inset: 8% 24%;
-    border: 1px solid #bac9d9;
+    border: 1px solid #637e8f;
     border-radius: 7px;
-    background: #f4f7fa;
+    background: #2a414e;
 }
 .mill-stage[aria-pressed="true"] .mill-frame {
-    border-color: #709bcf;
-    background: #f6faff;
+    border-color: #4b998c;
+    background: #264b51;
 }
 .mill-roll,
 .mill-coil {
@@ -186,7 +186,7 @@ _CSS = """
 .mill-roll {
     width: var(--roll-size);
     border: 1px solid var(--metal);
-    background: #e0e8f0;
+    background: #506c7e;
 }
 .mill-roll-upper { top: calc(50% - var(--after) - var(--roll-size) / 2); }
 .mill-roll-lower { top: calc(50% + var(--after) + var(--roll-size) / 2); }
@@ -195,7 +195,7 @@ _CSS = """
     z-index: 2;
     width: clamp(19px, 52%, 47px);
     border: 2px solid var(--metal);
-    background: #f2f6fa;
+    background: #3b5969;
 }
 .mill-coil::after {
     content: "";
@@ -203,13 +203,13 @@ _CSS = """
     inset: 25%;
     border: 1px solid var(--metal);
     border-radius: 50%;
-    background: #fff;
+    background: var(--rw-surface);
 }
 .mill-strip {
     position: absolute;
     z-index: 1;
     inset: 0;
-    background: #c1cedb;
+    background: #617d8b;
     clip-path: polygon(0 calc(50% - var(--before)), 100% calc(50% - var(--after)),
         100% calc(50% + var(--after)), 0 calc(50% + var(--before)));
 }
@@ -244,8 +244,8 @@ _CSS = """
     font-weight: 650;
     cursor: pointer;
 }
-.mill-play { min-width: 6rem; color: #fff; background: var(--accent); border-color: var(--accent); }
-.mill-rewind { color: var(--ink); background: #fff; }
+.mill-play { min-width: 6rem; color: var(--rw-accent-ink); background: var(--accent); border-color: var(--accent); }
+.mill-rewind { color: var(--ink); background: var(--rw-surface); }
 .mill-rewind:disabled { opacity: .48; cursor: default; }
 .mill-play:focus-visible,
 .mill-rewind:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -256,11 +256,11 @@ _CSS = """
     margin-top: 12px;
     padding: 12px;
     border-radius: 9px;
-    background: #f3f7fc;
+    background: var(--rw-surface-raised);
 }
 .mill-narration-title { display: block; font-size: .94rem; }
 .mill-narration-text { margin: 5px 0 0; color: var(--muted); line-height: 1.5; font-size: .85rem; }
-.mill[data-preview] .mill-strip { background: #c1cedb; }
+.mill[data-preview] .mill-strip { background: #617d8b; }
 .mill[data-preview] .mill-strip::after {
     position: absolute;
     content: "";
