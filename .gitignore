@@ -1,6 +1,9 @@
-# ── 데이터 (용량이 크고, 공개 저장소라 올리지 않아요) ──
+# ── 데이터 (Cloud 배포용 기준 DB와 빈 초기 학습 DB는 예외) ──
 data/*
 !data/.gitkeep
+!data/service.db
+!data/local.db
+data/*.db-*
 *.csv
 *.pkl
 *.parquet

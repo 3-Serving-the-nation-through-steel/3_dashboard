@@ -38,35 +38,35 @@ def factory_markup(route):
 
 FACTORY_CSS = """
 .factory-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
-.factory-enter { display:inline-flex; align-items:center; gap:12px; border:1px solid #175d85;
-  border-radius:9px; padding:10px 12px; background:#175d85; color:#fff; font-size:.84rem; font-weight:720; }
-.factory-enter:hover { background:#10486c; }
+.factory-enter { display:inline-flex; align-items:center; gap:12px; border:1px solid var(--rw-accent);
+  border-radius:9px; padding:10px 12px; background:var(--rw-accent); color:var(--rw-accent-ink); font-size:.84rem; font-weight:720; }
+.factory-enter:hover { background:light-dark(#0c5951,#a2e9dc); }
 .factory-viewport { position:relative; overflow:hidden; isolation:isolate; margin-top:14px; aspect-ratio:20/9;
-  border-radius:13px; border:1px solid #c6d9e5; background:#e0edf4; }
+  border-radius:13px; border:1px solid var(--rw-line); background:var(--rw-bg); }
 .factory-world { position:absolute; inset:0; transform-origin:0 0; container-type:inline-size; }
 .factory-world canvas { display:block; width:100%; height:100%; }
 .factory-marker { position:absolute; z-index:1; white-space:nowrap; transform:translate(-50%,-100%);
-  padding:4px 8px; background:#f8fcff; color:#254254; border:1px solid #aabfcf; border-radius:6px;
-  box-shadow:0 2px 5px #17344820; font-size:clamp(.65rem,1.45vw,.82rem); font-weight:750; line-height:1.15; }
+  padding:4px 8px; background:var(--rw-surface); color:var(--rw-ink); border:1px solid #587582; border-radius:6px;
+  box-shadow:0 2px 5px #0a121999; font-size:clamp(.65rem,1.45vw,.82rem); font-weight:750; line-height:1.15; }
 .factory-marker::after { content:''; position:absolute; left:50%; top:100%; width:1px;
-  height:8px; background:#758fa1; }
+  height:8px; background:#88a1ae; }
 .cold-hotspot { display:flex; gap:6px; align-items:center; z-index:2; color:#fff; padding:7px 9px;
-  background:#0e5679; border-color:#62d4e8; box-shadow:0 0 0 3px #61d9eb33,0 4px 10px #12435d44; cursor:zoom-in; }
+  background:#20534f; border-color:var(--rw-accent); box-shadow:0 0 0 3px #75decb33,0 4px 10px #071a2099; cursor:zoom-in; }
 .cold-hotspot::before { content:''; position:absolute; top:calc(100% + 4px); left:50%;
   width:16.8cqw; height:9.5cqw; transform:translateX(-50%);
   clip-path:polygon(36% 0,98% 30%,98% 71%,61% 100%,2% 67%,2% 23%); }
-.cold-hotspot::after { height:10px; background:#037ca5; }
-.cold-hotspot:hover { background:#11719d; }
-.cold-hotspot:hover::before { background:#b8f5ff2b; }
-.cold-hotspot i { font-style:normal; color:#c4f6ff; }
-.site-caption { position:absolute; bottom:10px; left:12px; color:#394f60; background:#f7fcffdb;
-  border:1px solid #c6d7e2; border-radius:5px; padding:3px 6px; font-size:.68rem; }
+.cold-hotspot::after { height:10px; background:var(--rw-accent); }
+.cold-hotspot:hover { background:#2a655e; }
+.cold-hotspot:hover::before { background:#75decb38; }
+.cold-hotspot i { font-style:normal; color:#b9f2e7; }
+.site-caption { position:absolute; bottom:10px; left:12px; color:var(--rw-muted); background:var(--rw-surface);
+  border:1px solid var(--rw-line); border-radius:5px; padding:3px 6px; font-size:.68rem; }
 .site-route { display:flex; flex-wrap:wrap; gap:6px 15px; padding:0; margin:12px 0 0;
-  color:#3c576b; list-style:none; font-size:.81rem; font-weight:640; }
+  color:var(--rw-muted); list-style:none; font-size:.81rem; font-weight:640; }
 .site-route li { position:relative; }
-.site-route li + li::before { content:'›'; position:absolute; left:-10px; color:#5a7489; }
-.site-route li:nth-child(6) { color:#0b567f; font-weight:800; }
-.camera-fade { position:absolute; inset:0; z-index:3; pointer-events:none; opacity:0; background:#f5fbff; }
+.site-route li + li::before { content:'›'; position:absolute; left:-10px; color:#8098a6; }
+.site-route li:nth-child(6) { color:var(--rw-accent); font-weight:800; }
+.camera-fade { position:absolute; inset:0; z-index:3; pointer-events:none; opacity:0; background:var(--rw-bg); }
 .process-lab[data-view="approaching"] .factory-marker:not(.cold-hotspot),
 .process-lab[data-view="departing"] .factory-marker:not(.cold-hotspot) { opacity:0; transition:opacity .23s; }
 .process-lab[data-view="approaching"] .cold-hotspot { opacity:0; transition:opacity .22s .28s; }
@@ -99,7 +99,8 @@ function project(x, y, z = 0) {
     return [544 + (x - y) * .78, 112 + (x + y) * .31 - z];
 }
 
-function paintSite(canvas) {
+function paintSite(canvas, lightMode) {
+    const themeColor = (light, dark) => lightMode ? light : dark;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = SITE_W * ratio;
     canvas.height = SITE_H * ratio;
@@ -204,29 +205,30 @@ function paintSite(canvas) {
     }
 
     const sky = ctx.createLinearGradient(0,0,0,SITE_H);
-    sky.addColorStop(0,'#e6f1f7');
-    sky.addColorStop(1,'#d8e7ef');
+    sky.addColorStop(0,themeColor('#e6f1f7','#203542'));
+    sky.addColorStop(1,themeColor('#d8e7ef','#142530'));
     ctx.fillStyle = sky;
     ctx.fillRect(0,0,SITE_W,SITE_H);
+    const gridColor = themeColor('#b3cbd737','#66889940');
     for (let offset=-620; offset < 1500; offset += 52) {
-        shape([[offset,0],[offset+990,540]],null,'#b3cbd737');
-        shape([[offset,0],[offset-990,540]],null,'#b3cbd737');
+        shape([[offset,0],[offset+990,540]],null,gridColor);
+        shape([[offset,0],[offset-990,540]],null,gridColor);
     }
-    plane([[0,-18,-10], [817,-18,-10], [817,493,-10], [0,493,-10]],'#829aa65c');
-    plane([[0,480,0], [805,480,0], [805,480,-10], [0,480,-10]],'#a8bdc5');
-    plane([[805,0,0], [805,480,0], [805,480,-10], [805,0,-10]],'#95adb6');
-    patch(0,0,805,480,'#cdd9da','#aec3cc');
-    patch(17,17,771,446,'#dce4e3','#b9cbce');
-    patch(38,210,734,61,'#b0c1c9');
-    patch(27,24,22,423,'#adbec6');
-    patch(755,25,27,430,'#aebfc8');
-    patch(50,420,703,24,'#b7c9ce');
+    plane([[0,-18,-10], [817,-18,-10], [817,493,-10], [0,493,-10]],themeColor('#829aa65c','#0c161fc0'));
+    plane([[0,480,0], [805,480,0], [805,480,-10], [0,480,-10]],themeColor('#a8bdc5','#273b44'));
+    plane([[805,0,0], [805,480,0], [805,480,-10], [805,0,-10]],themeColor('#95adb6','#233641'));
+    patch(0,0,805,480,themeColor('#cdd9da','#354b55'),themeColor('#aec3cc','#59707a'));
+    patch(17,17,771,446,themeColor('#dce4e3','#485f65'),themeColor('#b9cbce','#657b80'));
+    patch(38,210,734,61,themeColor('#b0c1c9','#304752'));
+    patch(27,24,22,423,themeColor('#adbec6','#304752'));
+    patch(755,25,27,430,themeColor('#aebfc8','#304752'));
+    patch(50,420,703,24,themeColor('#b7c9ce','#3b5159'));
     ctx.setLineDash([6,7]);
-    plane([[47,241,.4],[767,241,.4]],null,'#eef4f5',1.5);
-    plane([[767,37,.4],[767,437,.4]],null,'#eaf1f3',1.1);
+    plane([[47,241,.4],[767,241,.4]],null,themeColor('#eef4f5','#9eb6c0'),1.5);
+    plane([[767,37,.4],[767,437,.4]],null,themeColor('#eaf1f3','#9eb6c0'),1.1);
     ctx.setLineDash([]);
     for (const [x,y,w,d] of [[60,28,150,14],[300,28,250,14],[53,275,99,65],[144,449,130,9],[397,448,172,10]]) {
-        patch(x,y,w,d,'#b9d1c5');
+        patch(x,y,w,d,themeColor('#b9d1c5','#48675a'));
     }
     for (let x=160; x<275; x+=15) cypress(x,452);
     for (let x=417; x<568; x+=16) cypress(x,453);
@@ -293,8 +295,19 @@ function wireCamera({root, parentElement, onEnter, onReturn}) {
     const [targetX,targetY] = project(...ZONES.cold);
     let animations = [];
 
+    const themeRoot = document.documentElement;
+    const canvas = find('canvas');
+    function paintTheme() {
+        const theme = themeRoot.dataset.rwTheme || 'dark';
+        if (world.dataset.drawnTheme === theme) return;
+        paintSite(canvas, theme === 'light');
+        world.dataset.drawnTheme = theme;
+    }
+    const themeObserver = new MutationObserver(paintTheme);
+    themeObserver.observe(themeRoot, {attributes:true, attributeFilter:['data-rw-theme']});
+    paintTheme();
+
     if (!world.dataset.drawn) {
-        paintSite(find('canvas'));
         world.dataset.drawn = 'true';
         for (const [key, point] of Object.entries(ZONES)) {
             const [x,y] = project(...point);
@@ -368,6 +381,7 @@ function wireCamera({root, parentElement, onEnter, onReturn}) {
     back.onclick = leave;
     if (!root.dataset.view) root.dataset.view = 'overview';
     return () => {
+        themeObserver.disconnect();
         stopTravel();
         if (root.dataset.view === 'approaching' || root.dataset.view === 'departing') {
             root.dataset.view = 'overview';
