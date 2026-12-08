@@ -8,6 +8,31 @@ CREATE TABLE IF NOT EXISTS learning_session (
     ended_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS learning_resume (
+    session_key TEXT PRIMARY KEY REFERENCES learning_session(session_key) ON DELETE CASCADE,
+    state_json TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK (revision > 0)
+);
+
+CREATE TABLE IF NOT EXISTS learning_access_code (
+    access_code TEXT PRIMARY KEY NOT NULL CHECK (length(access_code) = 8),
+    session_key TEXT NOT NULL UNIQUE REFERENCES learning_session(session_key) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS learning_activity (
+    session_key TEXT PRIMARY KEY REFERENCES learning_session(session_key) ON DELETE CASCADE,
+    group_name TEXT,
+    last_activity_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS learning_report_review (
+    session_key TEXT NOT NULL REFERENCES learning_session(session_key) ON DELETE CASCADE,
+    case_id TEXT NOT NULL,
+    submission_id TEXT NOT NULL,
+    feedback TEXT NOT NULL,
+    PRIMARY KEY (session_key, case_id, submission_id)
+);
+
 CREATE TABLE IF NOT EXISTS case_progress (
     session_key TEXT NOT NULL REFERENCES learning_session(session_key) ON DELETE CASCADE,
     case_id TEXT NOT NULL CHECK (case_id GLOB 'D[1-6]-[0-9][0-9][0-9][0-9][0-9]'),

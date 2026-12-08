@@ -105,6 +105,22 @@
     max-width: 78rem;
 }
 
+.st-key-study_entry {
+    max-width: 42rem;
+    margin-inline: auto;
+}
+
+.st-key-study_entry :is(.st-key-study_entry_existing, .st-key-study_entry_new) {
+    box-sizing: border-box;
+    width: 100%;
+    aspect-ratio: 1;
+    justify-content: center;
+    padding: clamp(1rem, 3vw, 1.5rem);
+    border: 1px solid var(--rw-line);
+    border-radius: 1rem;
+    background: var(--rw-surface);
+}
+
 [data-testid="stMain"] :is(h1, h2, h3, h4) {
     color: var(--rw-ink);
     border-bottom: 1px solid var(--rw-line);

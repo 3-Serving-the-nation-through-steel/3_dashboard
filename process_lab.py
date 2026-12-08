@@ -5,17 +5,28 @@ import streamlit as st
 
 from data_utils import display_value
 from factory_scene import FACTORY_CSS, FACTORY_JS, factory_markup
+from mill_viewer import EMPHASIS_JS, show_factory_mill_viewer
 
 
+# A representative blast-furnace to flat-steel route. Finishing depends on the product.
 ROUTE = (
-    ("iron", "제선", "쇳물", "철광석에서 철을 얻어 액체 상태의 쇳물을 만듭니다."),
-    ("steel", "제강", "용강", "쇳물의 탄소와 불순물을 줄여 목표 성분의 액체 강을 만듭니다."),
-    ("cast", "연주", "슬래브", "액체 강을 연속으로 식혀 넓고 두꺼운 판 모양으로 굳힙니다."),
-    ("hot", "열연", "열연 코일", "뜨거운 슬래브를 롤로 눌러 길게 편 뒤 코일로 감습니다."),
-    ("pickle", "산세", "표면 산화물 제거", "열연에서 생긴 표면 산화물층인 스케일을 제거합니다."),
-    ("cold", "냉간압연", "목표 두께", "강판을 여러 압연기에 통과시켜 제품에 필요한 두께로 줄입니다."),
-    ("finish", "후처리", "용도별 강판", "제품 용도에 따라 소둔, 조질압연, 도금 등의 후공정을 거칩니다."),
+    ("iron", "제선", "용선(쇳물)", "모형에서는 철광석·코크스·석회석이 경사 레일을 따라 올라가 고로 상부 투입구로 들어갑니다. 고로에서 철광석을 환원해 액체 상태의 용선을 뽑아냅니다. 코크스는 열원과 환원제이고, 석회석은 불순물이 슬래그로 분리되는 데 쓰입니다."),
+    ("steel", "제강", "용강", "용선과 고철을 넣은 전로에 산소를 불어넣어 탄소와 불순물을 줄입니다. 석회는 불순물이 슬래그로 분리되는 데 쓰입니다."),
+    ("cast", "연주", "슬래브", "용강을 주형에 연속으로 부어 냉각·응고시킵니다. 넓고 두꺼운 판 모양으로 굳은 소재를 잘라 슬래브를 만듭니다."),
+    ("hot", "열연", "열연 코일", "가열한 슬래브를 롤로 눌러 얇고 긴 띠로 만듭니다. 식힌 뒤 권취기에서 코일로 감습니다."),
+    ("pickle", "산세", "산세 열연 코일", "열연 코일을 풀어 산세조로 보내 표면의 산화물층인 스케일을 제거합니다. 세척한 띠를 다시 감습니다."),
+    ("cold", "냉간압연", "냉연 코일", "산세한 강판을 상온에 가까운 상태에서 다섯 스탠드에 통과시켜 제품에 필요한 두께로 줄입니다."),
+    ("finish", "후처리", "아연도금 코일(예시)", "제품 용도에 따라 소둔이나 조질압연을 거칩니다. 도금 제품에는 내식성을 높이기 위해 아연층을 입힙니다."),
 )
+ROUTE_INPUTS = {
+    "iron": "철광석·소결광 + 코크스 + 석회석",
+    "steel": "용선 + 고철 + 산소 + 석회",
+    "cast": "용강",
+    "hot": "슬래브",
+    "pickle": "열연 코일 + 산세액",
+    "cold": "산세 열연 코일",
+    "finish": "냉연 코일 + 아연(도금 예시)",
+}
 
 LINE = (
     ("pickle", "산세·헹굼", "표면 산화철 제거"),
@@ -262,7 +273,7 @@ small { color: var(--rw-muted); font-size: .73rem; line-height: 1.35; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 """ + FACTORY_CSS
 
-_JS = FACTORY_JS + """
+_JS = FACTORY_JS + EMPHASIS_JS + """
 export default function({ parentElement, data, setTriggerValue }) {
     const get = selector => parentElement.querySelector(selector);
     const root = get('.process-lab');
@@ -308,7 +319,7 @@ export default function({ parentElement, data, setTriggerValue }) {
         const [title, copy, label, value] = data.steps[index];
         get('.step-counter').textContent = (index + 1) + ' / ' + points.length;
         get('.stage-title').textContent = title;
-        get('.stage-copy').textContent = copy;
+        setEmphasizedText(get('.stage-copy'), copy);
         get('.stage-fact span').textContent = label;
         get('.stage-fact strong').textContent = value;
         paintModule();
@@ -382,6 +393,10 @@ _lab = st.components.v2.component("roll_watch_process_lab", html=_HTML, css=_CSS
 
 
 def show_process_lab(case):
+    if not st.toggle("2D 공정 도해 보기", key="preview_use_diagram"):
+        show_factory_mill_viewer(case, ROUTE, ROUTE_INPUTS)
+        return
+
     entry = case["entry"]["thickness"]
     final = case["exit"]["thickness"]
     reductions = [display_value("reduction", stand["reduction"]["val"]) for stand in case["stands"]]
@@ -401,14 +416,14 @@ def show_process_lab(case):
     steps = (
         ("산세에서 열연 강판 표면을 씻어요",
          "열연할 때 뜨거운 강판이 공기와 반응하면 표면에 산화철층인 스케일이 생깁니다. "
-         "산세에서는 산성 용액으로 스케일을 녹이고 물로 헹궈 남은 산을 씻어 냅니다. "
-         "깨끗해진 강판은 다음 공정의 작업 롤 사이를 지나며 얇아집니다.",
+         "산세에서는 산성 용액으로 **스케일을 녹이고** 물로 헹궈 남은 산을 씻어 냅니다. "
+         "깨끗해진 강판은 다음 공정의 **작업 롤 사이를 지나며 얇아집니다.**",
          "그림 속 표면 변화", "갈색 스케일 → 깨끗한 표면"),
         ("코일을 풀어 스트립을 보내요", "산세로 표면 스케일을 제거한 소재가 입측에 도착합니다. 풀림기에서 코일을 풀면 띠 모양의 스트립이 S1으로 들어갑니다.", "입측 두께", f"{entry:g} mm"),
         ("S1에서 처음으로 두께가 줄어요", "가운데 작업 롤 두 개가 강판을 잡아 끌면서 위아래에서 누릅니다. 바깥의 큰 지지 롤은 작업 롤이 휘는 것을 줄이는 역할을 합니다.", "S1 압하율", f"{reductions[0]:.1f}%"),
         ("S2에서 더 얇아져요", "S1을 지난 강판이 다음 롤 사이로 들어갑니다. S2 압하율의 기준은 S2에 들어오는 강판 두께입니다.", "S2 압하율", f"{reductions[1]:.1f}%"),
-        ("S3에서는 두 힘을 구분해요", "롤이 강판을 위아래로 누르는 힘은 압연력입니다. 스탠드 사이에서 강판을 진행 방향으로 당기는 힘은 장력입니다.", "S3 압하율", f"{reductions[2]:.1f}%"),
-        ("S3과 S4 사이에서 장력을 유지해요", "두 스탠드 사이에 걸친 같은 강판 구간입니다. 이 장력은 S3에서는 출측, S4에서는 입측 장력으로 읽습니다.", "S3 출측 = S4 입측", f"{tension[3]:,.0f} N" if len(tension) == 6 else "예제 수치 없음"),
+        ("S3에서는 두 힘을 구분해요", "롤이 강판을 **위아래로 누르는 힘은 압연력**입니다. 스탠드 사이에서 강판을 **진행 방향으로 당기는 힘은 장력**입니다.", "S3 압하율", f"{reductions[2]:.1f}%"),
+        ("S3과 S4 사이에서 장력을 유지해요", "두 스탠드 사이에 걸친 같은 강판 구간입니다. 이 장력은 **S3에서는 출측, S4에서는 입측** 장력으로 읽습니다.", "S3 출측 = S4 입측", f"{tension[3]:,.0f} N" if len(tension) == 6 else "예제 수치 없음"),
         ("S4에서 목표 두께에 더 가까워져요", "남은 두께 감소를 뒤쪽 스탠드가 나눠 맡습니다. 여러 스탠드의 압하율은 입측이 각각 달라 단순히 더하면 안 됩니다.", "S4 압하율", f"{reductions[3]:.1f}%"),
         ("S5가 마지막 압연을 맡아요", "출측 두께에 도달하도록 마지막 롤 사이를 통과합니다. 롤 간격은 두께에 영향을 주는 조건 중 하나입니다.", "S5 압하율", f"{reductions[4]:.1f}%"),
         ("두께계에서 출측 두께를 확인해요", "압연을 마친 강판의 두께를 측정하고 제품의 목표값과 비교하는 위치입니다.", "예제 출측 두께", f"{final:g} mm"),
