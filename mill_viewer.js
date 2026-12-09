@@ -350,6 +350,7 @@ const normalise = v => v.map(n => n / Math.hypot(...v));
 const cross = ([ax, ay, az], [bx, by, bz]) => [ay*bz - az*by, az*bx - ax*bz, ax*by - ay*bx];
 const dot = (a, b) => a.reduce((sum, n, i) => sum + n*b[i], 0);
 const studyPoses = new WeakMap();
+const standApproachTime = 680;
 
 function orbit(yaw, pitch, zoom, closer, stop, aspect, mode, anchor) {
     const inFactory = mode === "factory";
@@ -359,8 +360,8 @@ function orbit(yaw, pitch, zoom, closer, stop, aspect, mode, anchor) {
     const forward = offset.map(n => -n);
     const right = normalise(cross(forward, [0, 1, 0]));
     const up = cross(right, forward);
-    const [x,z,lift=1] = inFactory ? (anchor || factoryLocations[stop]) : [stopsX[stop], 0];
-    const target = inFactory ? [mix(-3.5,x,closer),1.05+lift*closer,mix(1.50,z,closer)] : [x*closer,1.60,z*closer];
+    const [x,z,lift=1] = anchor || factoryLocations[stop];
+    const target = inFactory ? [mix(-3.5,x,closer),1.05+lift*closer,mix(1.50,z,closer)] : [x,1.60,0];
     return {eye: target.map((n,i) => n + offset[i]*distance), forward, right, up, lens: 2.95, aspect};
 }
 
@@ -420,10 +421,11 @@ export default function({parentElement, data, setStateValue}) {
     let yaw, pitch, zoom = 1, closer = 0, selected = data.initialStop, lastFactoryStop = 0;
     let renderer, camera, drag, animation = 0, phase = 0, previous = 0, playing = false;
     let move = null, routeStarted = false, visible = true;
+    let millAim = 0, millMove = null;
     const savedPose = data.syncStop && studyPoses.get(parentElement);
 
     function rememberStudyPose() {
-        if (data.syncStop) studyPoses.set(parentElement, {yaw, pitch, zoom, closer, phase, playing});
+        if (data.syncStop) studyPoses.set(parentElement, {yaw, pitch, zoom, closer, phase, playing, millAim, millMove});
     }
 
     function siteButtons(container) {
@@ -448,7 +450,7 @@ export default function({parentElement, data, setStateValue}) {
     }) : [];
 
     function schedule() {
-        if (renderer && !animation && (visible || !playing || move)) animation = requestAnimationFrame(render);
+        if (renderer && !animation && (visible || !playing || move || millMove)) animation = requestAnimationFrame(render);
     }
     function placeMarkers(cam, showLandmarks) {
         const project = (node, world) => {
@@ -478,7 +480,16 @@ export default function({parentElement, data, setStateValue}) {
         animation = 0;
         if (playing && previous) phase += Math.min((now-previous)/1000, .05);
         previous = playing ? now : 0;
-        let viewYaw = yaw, viewPitch = pitch, viewZoom = zoom, anchor;
+        if (millMove) {
+            const progress = clamp((now - millMove.start) / standApproachTime, 0, 1);
+            const t = ease(progress);
+            millAim = mix(millMove.fromX, millMove.toX, t);
+            closer = mix(millMove.from, 1, t) - 4 * t * (1 - t) * millMove.pullback;
+            zoom = mix(millMove.zoom, 1, t);
+            if (progress === 1) millMove = null;
+        }
+        let viewYaw = yaw, viewPitch = pitch, viewZoom = zoom;
+        let anchor = mode === "mill" ? [millAim, 0] : undefined;
         let approach = closer;
         if (playing && mode === "factory") {
             const {index, progress} = factoryFrame(phase);
@@ -545,7 +556,7 @@ export default function({parentElement, data, setStateValue}) {
         camera = orbit(viewYaw, viewPitch, viewZoom, approach, selected, width/height, mode, anchor);
         renderer.draw(camera, selected, phase, mode, playing && mode === "factory");
         if (mode === "factory") placeMarkers(camera, approach <= .20);
-        if (playing || move) schedule();
+        if (playing || move || millMove) schedule();
     }
     function select(stop) {
         selected = stop;
@@ -576,13 +587,16 @@ export default function({parentElement, data, setStateValue}) {
     }
     function choose(stop) {
         const limit = mode === "factory" ? data.route.length : data.stops.length;
-        if (move || stop < 0 || stop >= limit || (data.syncStop && stop === selected)) return;
+        if (move || stop < 0 || stop >= limit) return;
         if (mode === "factory") {
             pause();
             routeStarted = false;
             phase = factoryStartTime(stop);
             showRouteStatus("");
+        } else if (renderer && (closer > 0 || millMove || (stop > 0 && stop < limit - 1))) {
+            approachStand(stop);
         }
+        if (data.syncStop && stop === selected) return;
         select(stop);
         if (data.syncStop) {
             rememberStudyPose();
@@ -590,6 +604,7 @@ export default function({parentElement, data, setStateValue}) {
         }
     }
     function changeZoom(factor) {
+        millMove = null;
         zoom = clamp(zoom * factor, .72, 2.15);
         schedule();
     }
@@ -608,8 +623,27 @@ export default function({parentElement, data, setStateValue}) {
         [yaw, pitch] = home();
         closer = 0;
         zoom = 1;
+        millAim = 0;
+        millMove = null;
+    }
+    function approachStand(stop) {
+        const toX = stopsX[stop];
+        if (millMove?.toX === toX || (!millMove && millAim === toX && closer === 1 && zoom === 1)) return;
+        if (reducedMotion) {
+            millAim = toX;
+            closer = 1;
+            zoom = 1;
+        } else {
+            const pullback = .17 * closer * Math.min(Math.abs(toX - millAim) / 6, 1);
+            millMove = {start: performance.now(), fromX: millAim, toX, from: closer, zoom, pullback};
+        }
+        schedule();
     }
     function focusCamera() {
+        if (mode === "mill") {
+            approachStand(selected);
+            return;
+        }
         closer = 1;
         zoom = 1;
         schedule();
@@ -668,16 +702,12 @@ export default function({parentElement, data, setStateValue}) {
 
     changeView(mode, false);
     if (savedPose) {
-        ({yaw, pitch, zoom, closer, phase} = savedPose);
+        ({yaw, pitch, zoom, closer, phase, millAim, millMove} = savedPose);
         if (savedPose.playing) startPlaying();
     }
     init();
     millButtons.forEach((button, i) => {
-        const isStand = i > 0 && i < millButtons.length - 1;
-        listen(button, "click", () => {
-            if (isStand && renderer && !move && mode === "mill") focusCamera();
-            choose(i);
-        });
+        listen(button, "click", () => choose(i));
     });
     controls.forEach(button => listen(button, "click", () => {
         if (move) return;
@@ -750,6 +780,7 @@ export default function({parentElement, data, setStateValue}) {
         animation = 0;
         renderer = null;
         move = null;
+        millMove = null;
         routeStarted = false;
         showRouteStatus("");
         pause();
@@ -762,7 +793,7 @@ export default function({parentElement, data, setStateValue}) {
         visible = entry.isIntersecting;
         if (visible) {
             schedule();
-        } else if (playing && !move) {
+        } else if (playing && !move && !millMove) {
             if (animation) cancelAnimationFrame(animation);
             animation = 0;
             previous = 0;

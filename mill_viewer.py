@@ -33,7 +33,7 @@ _HTML = """
     <div class="mill3d-panel">
         <div class="mill3d-controls">
             <button type="button" class="mill3d-play" data-action="play" aria-pressed="false">▶ 공정 재생</button>
-            <button type="button" data-action="focus">선택 위치 확대</button>
+            <button type="button" data-action="focus">선택 위치로 줌</button>
             <button type="button" data-action="enter" hidden>냉간압연으로 이동 →</button>
             <button type="button" data-action="overview" hidden>← 제철소 전경</button>
         </div>
