@@ -27,18 +27,20 @@ from data_utils import (
     load_cases, display_value, normal_progress, label_names, focus_observation,
     VARIABLES, CLASS_NAMES,
 )
-from glossary import PROCESS_STAGES, PROCESS_TERMS, VARIABLE_GUIDE, VARIABLE_GUIDE_EMPHASIS
+from glossary import PROCESS_TERMS, VARIABLE_GUIDE, VARIABLE_GUIDE_EMPHASIS
 from learning import (
     RESERVED_CASE_IDS, show_analysis_example, show_analysis_question, show_assessment,
     show_assessment_results, show_judgment_practice, show_learning_goals, show_observation_numbers,
 )
 from mill_diagram import mill_diagram
 from mill_viewer import show_mill_viewer, show_normal_mill_viewer
-from study_tools import checkpoint, show_glossary, show_question_helper, show_term_definition
+from study_tools import checkpoint, show_basic_terms, show_glossary, show_question_helper
 from db_bridge import BASE as DB_DIRECTORY, load_service_cases
+from course_quiz import complete as course_quiz_complete, load_course_responses, show_course_quiz
 from records_db import RecordsError, open_study, report_submission_id
 from study_session import (
-    continue_from_records, refresh_assessments, remembered_selectbox, require_study, save_progress, show_study_controls,
+    continue_from_records, record_case_visit, refresh_assessments, remembered_selectbox, require_study, save_progress,
+    show_study_controls,
 )
 from trainer_access import active_trainer, trainer_accounts
 from trainer_dashboard import show_trainer_dashboard
@@ -95,6 +97,9 @@ practice_cases = {
 analysis_cases = {case_id: case for case_id, case in practice_cases.items() if not case.get("hide_ai_first")}
 normals = {k: c for k, c in practice_cases.items() if not c["labels"] and not c["pred"]}
 journey_enabled = bool(journey_cases)
+pre_items = [item for item in data.get("approved_quiz", ()) if item["quiz_kind"] == "사전"]
+post_items = [item for item in data.get("approved_quiz", ()) if item["quiz_kind"] == "사후"]
+course_responses = load_course_responses(records) if pre_items or post_items else {}
 if not normals and not journey_enabled:
     st.error("정상 학습 사례가 없습니다.")
     st.stop()
@@ -110,7 +115,7 @@ for key, value in {
 def record_visit(case_id, *screens):
     if local_study:
         try:
-            local_study.visit(case_id, *screens)
+            record_case_visit(local_study, case_id, *screens)
         except RecordsError:
             st.warning("학습 위치를 기록하지 못했습니다. 기록 DB 연결을 확인해 주세요.")
 
@@ -260,49 +265,25 @@ def stand_table(case, stand):
         st.caption(PROCESS_TERMS["장력"])
 
 
-def select_process_stage(stage_key, stage):
-    st.session_state[stage_key] = stage
-
-
-def walk_through_process(case):
-    st.subheader("그림으로 따라가는 냉간압연")
+def show_journey_diagram(case):
     stage_key = f"stage_{case['id']}"
     diagram_key = f"mill_{case['id']}"
-    last_stage = len(PROCESS_STAGES) - 1
-    stage = st.session_state.get(stage_key, 0)
 
     def on_diagram_stage_change():
         clicked = st.session_state[diagram_key].stage
-        if type(clicked) is int and 0 <= clicked <= last_stage:
-            select_process_stage(stage_key, clicked)
+        if type(clicked) is int and 0 <= clicked <= len(case["stands"]) + 1:
+            st.session_state[stage_key] = clicked
 
-    st.caption("그림에서 위치 이름이나 설비를 눌러 보세요.")
     mill_diagram(
         data={
-            "stage": stage,
+            "stage": st.session_state[stage_key],
             "entry": f"{case['entry']['thickness']:g} mm",
             "exit": f"{case['exit']['thickness']:g} mm",
+            "short_labels": True,
         },
         key=diagram_key,
         on_stage_change=on_diagram_stage_change,
     )
-    st.caption("그림의 두께 변화는 원리를 보여주는 모식도입니다. 양쪽의 두께 수치는 선택한 합성 사례에서 가져왔습니다.")
-    with st.container(horizontal=True):
-        st.button(
-            "← 이전 위치", key="previous_process_stage", disabled=stage == 0,
-            on_click=select_process_stage, args=(stage_key, stage - 1),
-        )
-        st.button(
-            "다음 위치 →", key="next_process_stage", disabled=stage == last_stage, type="primary",
-            on_click=select_process_stage, args=(stage_key, stage + 1),
-        )
-
-    label, description, prompt = PROCESS_STAGES[stage]
-    with st.container(border=True):
-        st.markdown(f"**{label}**")
-        st.write(description)
-        st.write(prompt)
-    return stage
 
 
 # 로그인 화면은 시연 계정을 사용하는 경우에만 표시합니다.
@@ -327,8 +308,12 @@ if require_login and st.session_state.get("role") != "trainee":
 st.sidebar.title("ROLL WATCH")
 st.sidebar.caption("신입사원")
 journey_page = "A~E 코일 학습"
+pre_page = "사전 문항"
+post_tab_label = "사후 문항"
+after_preview = pre_page if pre_items else "정상 공정 이해"
 menus = [
     "냉간압연 미리보기",
+    *([pre_page] if pre_items else []),
     "정상 공정 이해",
     "공정 용어 사전",
     *([journey_page] if journey_enabled else []),
@@ -343,11 +328,13 @@ def unlocked_step():
     checks = st.session_state.get("dashboard_checkpoints", {})
     gates = [
         checks.get("preview"),
+        *([course_quiz_complete(pre_items, course_responses) or checks.get("normal") or checks.get("glossary")]
+          if pre_items else []),
         checks.get("normal") or not normals,
         checks.get("glossary"),
         st.session_state.get("analysis_evidence") or not analysis_cases,
         st.session_state.get("practice_judgments") or st.session_state.reports or not practice_cases,
-        st.session_state.get("db_course_complete") or any(
+        course_quiz_complete(post_items, course_responses) or st.session_state.get("db_course_complete") or any(
             "report" in attempt for attempt in st.session_state.get("learning_attempts", {}).values()
         ),
     ]
@@ -375,10 +362,22 @@ def change_page(menu):
         st.session_state.scroll_to_page_top = True
 
 
-def next_lesson(label):
+def next_lesson(label, *, check=None, ready=True):
     index = menus.index(label)
+    unlocked = unlocked_step()
+    title = f"다음 · {label}"
+    checks = st.session_state.get("dashboard_checkpoints", {})
+    if check and not checks.get(check) and index == unlocked + 1:
+        if st.button(title, type="primary", disabled=not ready):
+            def complete_checkpoint(explanation):
+                st.session_state.setdefault("dashboard_checkpoints", {})[check] = True
+                change_page(label)
+                st.session_state.checkpoint_feedback = explanation
+
+            checkpoint(check, complete_checkpoint)
+        return
     st.button(
-        f"다음 · {label}", type="primary", disabled=index > unlocked_step(),
+        title, type="primary", disabled=index > unlocked,
         on_click=change_page, args=(label,),
     )
 
@@ -433,99 +432,88 @@ if any(case["candidate_status"] == "후보" for case in journey_cases.values()):
     st.sidebar.caption("시험 모드 · 후보 사례 포함")
 
 
+def show_normal_checklist(progress):
+    n_stands, n_vars = normal_progress(progress["stands"], progress["variables"])
+    visited = set(progress["variables"])
+    variables = []
+    for key, (name, _) in VARIABLES.items():
+        status = key in visited
+        variables.append(
+            f'<li data-checked="{str(status).lower()}" aria-label="{name} {"확인함" if status else "미확인"}">'
+            f'<span aria-hidden="true">{"✓" if status else "○"}</span> {name}</li>'
+        )
+    summary = "기초 공정 탐색 완료" if n_stands == 5 and n_vars == 6 else "스탠드와 변수를 선택하면 자동으로 기록돼요."
+    st.html(
+        '<section class="normal-checklist" aria-labelledby="normal-checklist-title">'
+        '<h2 id="normal-checklist-title">학습 체크리스트</h2>'
+        '<div class="normal-checklist-progress">'
+        f'<label>스탠드 확인 <strong>{n_stands}/5</strong><progress value="{n_stands}" max="5"></progress></label>'
+        f'<label>정상 기준 비교 <strong>{n_vars}/6</strong><progress value="{n_vars}" max="6"></progress></label>'
+        '</div><ul aria-label="정상 기준 비교 항목">' + "".join(variables) + '</ul>'
+        f'<p>{summary}</p></section>'
+    )
+
+
 def show_learning_page():
     if page == journey_page:
         case_journey.show_case_journey(data, local_study, service_path, cases=journey_cases,
-                                      show_coil=show_coil, walk=walk_through_process, global_quiz=show_db_quiz)
+                                      show_coil=show_coil, show_diagram=show_journey_diagram)
+    elif page == pre_page:
+        show_course_quiz("사전", pre_items, course_responses, records,
+                         next_page="정상 공정 이해", on_next=change_page)
     elif page == "냉간압연 미리보기":
         st.title("냉간압연 미리보기")
         if journey_enabled:
-            case_journey.show_preview_guide()
+            case_journey.show_preview_guide(after_preview)
         elif sqlite_mode:
             st.info("A~E 코일 학습은 확정 사례가 등록되면 열립니다.")
         if normals:
             process_lab.show_process_lab(next(iter(normals.values())))
-        if local_study and not journey_enabled:
-            show_db_quiz("사전")
-        if preview_opened or not normals:
-            with st.expander("산세와 냉간압연 확인 문제", expanded=not normals):
-                checkpoint(
-                    "preview", "산세와 냉간압연은 각각 어떤 일을 하나요?",
-                    ("산세에서 표면 산화철을 제거하고, 냉간압연에서 두께를 줄입니다.",
-                     "산세에서 두께를 줄이고, 냉간압연에서 강판을 굳힙니다.",
-                     "두 단계 모두 강판의 폭을 측정합니다."),
-                    "산세에서 표면 산화철을 제거하고, 냉간압연에서 두께를 줄입니다.",
-                    "산세에서는 산 처리와 헹굼으로 표면을 준비하고, 냉간압연에서는 작업 롤이 강판을 눌러 두께를 줄입니다.",
-                )
-        next_lesson("정상 공정 이해")
+        next_lesson(after_preview, check="preview", ready=preview_opened or not normals)
 
     # 3. 정상 공정 학습: 코일별로 5개 위치와 6개 변수를 기록
     elif page == "정상 공정 이해":
         st.title("정상 압연 공정부터 이해하기")
         st.write("냉간압연은 상온에 가까운 강판을 롤 사이로 통과시켜 **목표 두께까지 얇게 만드는** 공정입니다. 코일 한 건으로 다섯 압연기를 지나는 과정을 살펴보세요.")
-        show_learning_goals()
-        with st.expander("처음 보는 분을 위한 기본 용어"):
-            for term in ("코일과 스트립", "입측과 출측", "스탠드와 작업 롤"):
-                st.markdown(f"**{term}**")
-                show_term_definition(term, PROCESS_TERMS[term])
-        if not normals:
-            st.info("지금은 정상 기준을 비교할 코일이 없습니다.")
-            next_lesson("공정 용어 사전")
-            return
-        case_id = remembered_selectbox("정상 코일 선택", list(normals), key="normal_case")
-        case = normals[case_id]
-        record_visit(case_id, "A", "B")
-        stage = show_normal_mill_viewer(case)
+        with st.container(key="normal_process_layout"):
+            lesson, checklist = st.columns([3, 1.1], gap="medium") if normals else (st.container(), None)
+            with lesson:
+                show_learning_goals()
+                show_basic_terms()
+                if not normals:
+                    st.info("지금은 정상 기준을 비교할 코일이 없습니다.")
+                    next_lesson("공정 용어 사전")
+                    return
+                case_id = remembered_selectbox("정상 코일 선택", list(normals), key="normal_case")
+                case = normals[case_id]
+                record_visit(case_id, "A", "B")
+                stage = show_normal_mill_viewer(case)
 
-        st.subheader("선택한 코일의 수치 읽기")
-        show_coil(case)
-        left, right = st.columns([3, 1])
-        progress = st.session_state.learn.setdefault(case_id, {"stands": [], "variables": []})
-        with left:
-            stand = stage if 1 <= stage <= 5 else None
-            if stand is not None:
-                if stand not in progress["stands"]:
-                    progress["stands"].append(stand)
-                stand_table(case, stand)
+                st.subheader("선택한 코일의 수치 읽기")
+                show_coil(case)
+                progress = st.session_state.learn.setdefault(case_id, {"stands": [], "variables": []})
+                stand = stage if 1 <= stage <= 5 else None
+                if stand is not None:
+                    if stand not in progress["stands"]:
+                        progress["stands"].append(stand)
+                    stand_table(case, stand)
 
-            st.subheader("다섯 스탠드의 값 비교")
-            variable = st.selectbox("살펴볼 공정 변수", list(VARIABLES), key=f"var_{case_id}",
-                                    format_func=lambda x: VARIABLES[x][0])
-            if variable not in progress["variables"]:
-                progress["variables"].append(variable)
-            graph(case, variable, stand)
-        with right:
-            st.subheader("학습 체크리스트")
-            n_stands, n_vars = normal_progress(progress["stands"], progress["variables"])
-            st.write(f"{'✅' if n_stands == 5 else '◻️'} 스탠드 확인 {n_stands}/5")
-            st.progress(n_stands / 5)
-            st.write(f"{'✅' if n_vars == 6 else '◻️'} 정상 기준 비교 {n_vars}/6")
-            st.progress(n_vars / 6)
-            for key, (name, _) in VARIABLES.items():
-                st.caption(("✓ " if key in progress["variables"] else "○ ") + name)
-            if n_stands == 5 and n_vars == 6:
-                st.success("기초 공정 탐색 완료! 다음 단계로 이동해 보세요.")
-            else:
-                st.info("변수와 스탠드를 모두 선택하면 자동으로 체크됩니다.")
-            st.caption("선택 기록을 나타내며 이해도 자체를 검증하는 것은 아닙니다.")
-        checkpoint(
-            "normal", "S3 출측 장력과 같은 강판 구간을 가리키는 값은 무엇인가요?",
-            ("S3 입측 장력", "S4 입측 장력", "S5 출측 장력"), "S4 입측 장력",
-            "S3을 나와 S4에 들어가기 전까지는 같은 강판 구간입니다.",
-        )
-        next_lesson("공정 용어 사전")
+                st.subheader("다섯 스탠드의 값 비교")
+                variable = st.selectbox("살펴볼 공정 변수", list(VARIABLES), key=f"var_{case_id}",
+                                        format_func=lambda x: VARIABLES[x][0])
+                if variable not in progress["variables"]:
+                    progress["variables"].append(variable)
+                graph(case, variable, stand)
+                next_lesson("공정 용어 사전", check="normal")
+            with checklist.container(key="normal_process_checklist"):
+                show_normal_checklist(progress)
 
     # 4. 공정 용어 사전
     elif page == "공정 용어 사전":
         st.title("공정 용어 사전")
         st.write("용어를 검색하거나, 그림에서 소재와 설비가 어떻게 움직이는지 비교해 보세요.")
         show_glossary()
-        checkpoint(
-            "glossary", "입측 2.00 mm, 출측 1.50 mm인 스탠드의 압하율은 얼마인가요?",
-            ("0.5%", "25%", "75%"), "25%",
-            "줄어든 두께 0.50 mm를 그 스탠드의 입측 두께 2.00 mm로 나누면 25%입니다.",
-        )
-        next_lesson(journey_page if journey_enabled else "이상 사례 분석")
+        next_lesson(journey_page if journey_enabled else "이상 사례 분석", check="glossary")
 
     # 5. 사례 분석
     elif page == "이상 사례 분석":
@@ -639,15 +627,19 @@ def show_learning_page():
     elif page == "학습 평가":
         refresh_assessments(records)
         if local_study and data["approved_quiz"]:
-            db_tab, roll_watch_tab = st.tabs(["DB 검토 문항", "ROLL WATCH A·B형 평가"])
-            with db_tab:
+            tabs = [*([post_tab_label] if post_items else []), "DB 검토 문항", "ROLL WATCH A·B형 평가"]
+            sections = dict(zip(tabs, st.tabs(tabs), strict=True))
+            if post_items:
+                with sections[post_tab_label]:
+                    show_course_quiz("사후", post_items, course_responses, records, pre_items=pre_items)
+            with sections["DB 검토 문항"]:
                 st.subheader("중간발표용 DB 문항")
                 st.button("검토된 교육 자료 다시 보기", on_click=change_page, args=("대응 훈련",))
                 if not db_course_ready():
                     st.info("대응 훈련에서 예비 판단을 저장하면 사례 문항이 열립니다.")
-                elif show_db_quiz("사례"):
-                    show_db_quiz("사후")
-            with roll_watch_tab:
+                else:
+                    show_db_quiz("사례")
+            with sections["ROLL WATCH A·B형 평가"]:
                 show_assessment(cases, change_page, save_assessment=local_study.save_assessment)
         else:
             show_assessment(cases, change_page, save_assessment=records.save_assessment)
@@ -713,6 +705,8 @@ def show_learning_page():
 
 
 try:
+    if feedback := st.session_state.pop("checkpoint_feedback", None):
+        st.success(f"정답이에요. {feedback}")
     show_learning_page()
 finally:
     if not st.session_state.study_view_records:

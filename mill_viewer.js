@@ -268,13 +268,16 @@ function createRenderer(canvas) {
         return {buffer, count: vertices.length/6};
     };
     const cylinders = cylinderMesh();
-    const coil = cylinderMesh(.48);
-    const meshes = {
-        box: mesh(boxMesh()), cylinder: mesh(cylinders), tower: mesh(towerMesh(cylinders)),
-        stone: mesh(stoneMesh()), coil: mesh(coil), bucket: mesh(towerMesh(coil)),
-        gable: mesh(gableMesh()),
-        ...Object.fromEntries(Object.entries(factoryFootprints).map(([name,outline]) => [name,mesh(footprintMesh(outline))])),
-    };
+    const meshes = {box: mesh(boxMesh()), cylinder: mesh(cylinders)};
+    function loadFactory() {
+        const coil = cylinderMesh(.48);
+        Object.assign(meshes, {
+            tower: mesh(towerMesh(cylinders)), stone: mesh(stoneMesh()),
+            coil: mesh(coil), bucket: mesh(towerMesh(coil)), gable: mesh(gableMesh()),
+            ...Object.fromEntries(Object.entries(factoryFootprints).map(([name, outline]) => [name, mesh(footprintMesh(outline))])),
+        });
+        return makeFactoryScene();
+    }
     const point = gl.getAttribLocation(program, "aPoint");
     const normal = gl.getAttribLocation(program, "aNormal");
     gl.enableVertexAttribArray(point);
@@ -284,8 +287,7 @@ function createRenderer(canvas) {
             .map(name => [name, gl.getUniformLocation(program, "u" + name)]),
     );
     const setVector = (name, value) => gl.uniform3fv(uniforms[name], value);
-    const mill = makeScene();
-    const factory = makeFactoryScene();
+    let mill, factory;
     const trackMarks = Array.from({length: 15}, () => ({
         shape: "box", center: [0, stripY, 0], size: [.22,.009,1.13], color: colors.motion,
     }));
@@ -319,11 +321,13 @@ function createRenderer(canvas) {
                 gl.drawArrays(gl.TRIANGLES, 0, meshes[shape].count);
             }
             if (mode === "factory") {
+                factory ??= loadFactory();
                 for (const item of factory) drawMesh(item);
                 const {index, progress} = factoryFrame(phase);
                 drawFactoryMaterial(drawMesh, selected, index === selected ? progress : 0, factoryRunning);
                 return;
             }
+            mill ??= makeScene();
             for (const item of mill) drawMesh(item);
             if (phase > 0) {
                 for (let i = 0; i < trackMarks.length; i++) {
@@ -415,7 +419,7 @@ export default function({parentElement, data, setStateValue}) {
     let mode = data.route && data.initialView !== "mill" ? "factory" : "mill";
     let yaw, pitch, zoom = 1, closer = 0, selected = data.initialStop, lastFactoryStop = 0;
     let renderer, camera, drag, animation = 0, phase = 0, previous = 0, playing = false;
-    let move = null, routeStarted = false;
+    let move = null, routeStarted = false, visible = true;
     const savedPose = data.syncStop && studyPoses.get(parentElement);
 
     function rememberStudyPose() {
@@ -444,7 +448,7 @@ export default function({parentElement, data, setStateValue}) {
     }) : [];
 
     function schedule() {
-        if (renderer && !animation) animation = requestAnimationFrame(render);
+        if (renderer && !animation && (visible || !playing || move)) animation = requestAnimationFrame(render);
     }
     function placeMarkers(cam, showLandmarks) {
         const project = (node, world) => {
@@ -605,6 +609,11 @@ export default function({parentElement, data, setStateValue}) {
         closer = 0;
         zoom = 1;
     }
+    function focusCamera() {
+        closer = 1;
+        zoom = 1;
+        schedule();
+    }
     function changeView(next, notify = true) {
         mode = next;
         move = null;
@@ -663,14 +672,20 @@ export default function({parentElement, data, setStateValue}) {
         if (savedPose.playing) startPlaying();
     }
     init();
-    millButtons.forEach((button, i) => listen(button, "click", () => choose(i)));
+    millButtons.forEach((button, i) => {
+        const isStand = i > 0 && i < millButtons.length - 1;
+        listen(button, "click", () => {
+            if (isStand && renderer && !move && mode === "mill") focusCamera();
+            choose(i);
+        });
+    });
     controls.forEach(button => listen(button, "click", () => {
         if (move) return;
         switch (button.dataset.action) {
             case "zoom-in": changeZoom(1.20); break;
             case "zoom-out": changeZoom(1/1.20); break;
             case "reset": resetCamera(); break;
-            case "focus": closer = 1; zoom = 1; break;
+            case "focus": focusCamera(); break;
             case "previous": choose(selected - 1); break;
             case "next": choose(selected + 1); break;
             case "enter": enterMill(); break;
@@ -743,10 +758,22 @@ export default function({parentElement, data, setStateValue}) {
     listen(canvas, "webglcontextrestored", init);
     const resize = new ResizeObserver(schedule);
     resize.observe(canvas);
+    const visibility = new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        if (visible) {
+            schedule();
+        } else if (playing && !move) {
+            if (animation) cancelAnimationFrame(animation);
+            animation = 0;
+            previous = 0;
+        }
+    });
+    visibility.observe(canvas);
     return () => {
         rememberStudyPose();
         handlers.abort();
         resize.disconnect();
+        visibility.disconnect();
         if (animation) cancelAnimationFrame(animation);
         renderer?.dispose();
     };

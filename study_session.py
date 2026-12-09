@@ -14,7 +14,7 @@ PROGRESS_KEYS = {
     "normal_case", "analysis_product", "analysis_id", "analysis_evidence", "analysis_review_steps",
     "training_id", "judgment_case", "practice_judgments", "practice_report_drafts",
     "reports", "learning_attempts", "db_course_complete",
-    "journey_case_id", "journey_step",
+    "journey_case_id", "journey_step", "journey_quiz_draft", "course_quiz_drafts",
 }
 PROGRESS_PREFIXES = ("stage_", "var_", "journey_inspected_stand_", "journey_c_stand_")
 
@@ -181,6 +181,14 @@ def require_study(store, accounts):
             st.rerun()
         st.stop()
     return records
+
+
+def record_case_visit(records, case_id, *screens):
+    seen = st.session_state.setdefault("_recorded_case_visits", set())
+    missing = [screen for screen in dict.fromkeys(screens) if (case_id, screen) not in seen]
+    if missing:
+        records.visit(case_id, *missing)
+        seen.update((case_id, screen) for screen in missing)
 
 
 def save_progress(records):

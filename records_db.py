@@ -14,7 +14,7 @@ from string import ascii_uppercase, digits
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from sqlalchemy import bindparam, create_engine, event, text
+from sqlalchemy import String, bindparam, create_engine, event, text
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -29,6 +29,7 @@ ACCESS_CODE_PREFIX = ":"
 LOCAL_SCHEMA = Path(__file__).with_name("schema_local.sql")
 TRAINING_GROUP = "COALESCE(activity.group_name, learner.learner_group)"
 TRAINING_SCOPE = f"(:all_learners = 1 OR {TRAINING_GROUP} IN :groups)"
+TRAINING_GROUPS_PARAM = bindparam("groups", expanding=True, type_=String())
 TRAINING_SESSION_IDS = f"""
     SELECT learner.session_key FROM learning_session learner
     LEFT JOIN learning_activity activity USING (session_key)
@@ -230,15 +231,15 @@ class StudyRecords:
                 LEFT JOIN learning_activity activity USING (session_key)
                 LEFT JOIN learning_resume resume USING (session_key)
                 WHERE {TRAINING_SCOPE}
-            """).bindparams(bindparam("groups", expanding=True)), parameters).mappings().all()
+            """).bindparams(TRAINING_GROUPS_PARAM), parameters).mappings().all()
             assessments = session.execute(text(f"""
                 SELECT session_key, form, result_json FROM roll_watch_assessment
                 WHERE session_key IN ({TRAINING_SESSION_IDS})
-            """).bindparams(bindparam("groups", expanding=True)), parameters).all()
+            """).bindparams(TRAINING_GROUPS_PARAM), parameters).all()
             reports = session.execute(text(f"""
                 SELECT session_key, case_id, submission_id, feedback FROM learning_report_review
                 WHERE session_key IN ({TRAINING_SESSION_IDS})
-            """).bindparams(bindparam("groups", expanding=True)), parameters).all()
+            """).bindparams(TRAINING_GROUPS_PARAM), parameters).all()
         roster = {row["session_key"]: {**row, "progress": json.loads(row["state_json"] or "{}"),
                                      "assessments": {}, "report_reviews": {}} for row in learners}
         for key, form, result in assessments:
@@ -256,7 +257,7 @@ class StudyRecords:
                 WHERE session_key = :key AND form = :form AND result_json = :original
                       AND session_key IN ({TRAINING_SESSION_IDS})
                 RETURNING form
-            """).bindparams(bindparam("groups", expanding=True)), {
+            """).bindparams(TRAINING_GROUPS_PARAM), {
                 **_training_scope_params(groups), "key": learner_key, "form": form, "original": original,
                 "graded": json.dumps(graded, ensure_ascii=False),
             }).scalar() is not None
@@ -268,7 +269,7 @@ class StudyRecords:
                 SELECT session_key, :case_id, :submission, :feedback FROM learning_resume
                 WHERE session_key = :key AND revision = :revision AND session_key IN ({TRAINING_SESSION_IDS})
                 ON CONFLICT DO NOTHING RETURNING case_id
-            """).bindparams(bindparam("groups", expanding=True)), {
+            """).bindparams(TRAINING_GROUPS_PARAM), {
                 **_training_scope_params(groups), "key": learner_key, "case_id": case_id,
                 "submission": submission, "revision": revision, "feedback": feedback,
             }).scalar() is not None
@@ -324,8 +325,11 @@ class StudyRecords:
     def start_case(self, alias, group, case_id):
         with self._transaction() as session:
             session.execute(text(
-                """INSERT INTO learning_session(session_key, alias, learner_group) VALUES (:key, :alias, :group_name)
-                   ON CONFLICT(session_key) DO UPDATE SET alias = excluded.alias, learner_group = excluded.learner_group"""
+                """INSERT INTO learning_session(session_key, alias, learner_group)
+                   VALUES (:key, :alias, COALESCE(:group_name, '미지정'))
+                   ON CONFLICT(session_key) DO UPDATE
+                   SET alias = excluded.alias,
+                       learner_group = COALESCE(:group_name, learning_session.learner_group)"""
             ), {"key": self.session_key, "alias": alias, "group_name": group})
             self._visit(session, case_id, ("A",))
 
@@ -341,6 +345,14 @@ class StudyRecords:
                 "SELECT quiz_id, is_correct FROM quiz_answer WHERE session_key = :key"
             ), {"key": self.session_key})
             return dict(rows.all())
+
+    def course_quiz_responses(self):
+        with self._transaction() as session:
+            rows = session.execute(text(
+                """SELECT quiz_id, chosen_index, is_correct, answered_at FROM quiz_answer
+                   WHERE session_key = :key AND quiz_kind IN ('사전', '사후')"""
+            ), {"key": self.session_key})
+            return {row.quiz_id: row for row in rows}
 
     def save_quiz(self, items, chosen):
         rows = [

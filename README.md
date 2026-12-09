@@ -2,6 +2,7 @@
 
 냉간압연을 처음 배우는 신입사원이 코일 한 건을 따라가며 공정 수치를 읽고, 이상 사례를 판단하는 근거를 연습하는 Streamlit 교육 앱입니다.
 
+- 냉간압연 미리보기 후 사전 문항 10개를 풀고 정상 공정 이해로 넘어갑니다. 학습 평가에서 사후 문항 10개를 제출하면 두 평가의 답안과 해설을 확인할 수 있습니다.
 - 정상 공정 학습에서 코일을 선택하고 다섯 스탠드의 관측값을 정상 참고값과 비교합니다.
 - 공정 용어 사전에서 설비와 공정 용어를 그림과 함께 찾아봅니다.
 - 이상 사례 분석에서 관측값을 보고 근거를 작성한 뒤 AI 분류 결과와 원본 라벨을 비교합니다.
@@ -69,19 +70,38 @@ all_learners = true
 
 ## 팀 시험 배포
 
-1. Streamlit Community Cloud에서 시험 앱을 만들 때 **Branch**는 `feature/records-b`, **Main file path**는 저장소 루트의 `app.py`를 선택합니다.
-2. 팀이 정한 배포용 PostgreSQL에 `schema_local_postgres.sql`의 학습 기록 스키마가 적용돼 있는지 확인합니다. Cloud 앱의 **Secrets**에 SSL을 사용하는 배포용 풀링 주소와 아래 시험 옵션을 설정합니다.
+1. 최신 코드와 사전·사후 검토 결과가 반영된 `data/service.db`를 담은 PR을 검토한 뒤 `main`에 병합합니다. 이번 기준 DB의 SHA-256 앞 8자리는 `47dc81a0`입니다. PR에 검증에 사용한 Python 버전을 기록합니다.
+2. 개발용 `appa-service`와 운영용 `appa-edu`에 병합된 `main`의 `schema_local_postgres.sql`이 적용돼 있는지 확인합니다. 시험 앱은 개발용 `appa-service`의 `production` 브랜치, `neondb` 데이터베이스를 사용합니다.
+3. Streamlit Community Cloud에서 저장소 `3-Serving-the-nation-through-steel/3_dashboard`, 브랜치 `main`, 실행 파일 `app.py`를 선택합니다. **Advanced settings → Secrets**에 개발용 풀링 연결 주소를 입력합니다.
 
    ```toml
    [connections.records]
-   url = "" # 실제 배포용 주소를 Cloud Secrets에 입력합니다.
+   url = "" # 실제 개발용 주소를 Cloud Secrets에 입력합니다.
+   ```
 
+   주소 형식은 `postgresql+psycopg2://…?sslmode=require`입니다. v0.2.3의 후보 사례를 확인하는 팀 전용 시험 앱에는 다음 설정도 추가합니다.
+
+   ```toml
    [service_preview]
    preview_candidates = true
    ```
 
-   주소 형식은 `postgresql+psycopg2://…?sslmode=require`입니다. 후보 사례 표시는 팀 시험 앱에 사용합니다.
-3. 배포 화면의 사이드바에서 **학습 기록 저장 · 외부 PostgreSQL**과 **시험 모드 · 후보 사례 포함**이 표시되는지 확인합니다. 새 코드로 코일 한 건의 학습과 답안 제출을 마친 뒤 앱을 재시작하고, 같은 코드로 기록과 학습 위치를 다시 엽니다. 휴대폰에서도 시험 주소를 확인합니다.
+   교육 자료와 사전·사후 문항은 교육 검토를 통과한 항목을 표시합니다.
+
+### 시험 앱에서 기록 확인
+
+사이드바의 **학습 기록 저장 · 외부 PostgreSQL**을 확인하고 시험 별칭은 `[시험]`으로 시작합니다.
+
+| 항목 | 확인 방법 |
+| --- | --- |
+| A 저장 | 사례를 열고 예비 판단을 제출합니다. Neon에서 해당 시험 세션과 학습 진도, 판단을 확인합니다. 사전·사후 문항을 각 10개 푼 뒤 저장된 답안과 제출 시각을 확인합니다. |
+| B 재조회 | 시크릿 창에서 같은 코드로 판단과 제출 답안을 확인합니다. |
+| C 이어하기 | 사례 중간에서 창을 닫은 뒤 같은 코드로 열어 저장 위치와 AI 결과 공개 상태를 확인합니다. |
+| D 재시작 | 학습자가 없는 시간에 Cloud 앱을 재시작하고 B와 C를 다시 확인합니다. |
+| E 사용자 구분 | 시험 코드 두 개를 동시에 사용하고 틀린 코드로도 접속해 기록의 접근 범위를 확인합니다. |
+| F 다른 기기 | 두 PC와 휴대폰의 와이파이·LTE에서 접속과 A~E 흐름을 확인합니다. |
+
+시험 결과에는 앱 URL, 배포 커밋, `service.db` 지문, Neon 프로젝트와 브랜치, A~F 결과를 기록합니다. 기준 DB를 교체할 때는 시험 앱에서 문항과 기록 저장을 다시 확인합니다. 운영 전환 시 `appa-edu` 연결을 설정하고 후보 사례 시험 옵션을 끈 뒤 같은 검증을 반복합니다.
 
 로컬에서는 `python check_records_db.py`로 구성된 PostgreSQL 연결을, `python check_records_db.py --sqlite data/local_test.db`로 예비 SQLite 모드를 확인할 수 있습니다.
 

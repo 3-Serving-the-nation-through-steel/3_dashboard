@@ -95,6 +95,19 @@ def show_term_definition(term, text):
     st.markdown(_color_key_phrases(text, _TERM_EMPHASIS.get(term, ())), unsafe_allow_html=True)
 
 
+def show_basic_terms():
+    terms = ("코일과 스트립", "입측과 출측", "스탠드와 작업 롤")
+    rows = []
+    for term in terms:
+        definition = _color_key_phrases(PROCESS_TERMS[term], _TERM_EMPHASIS.get(term, ()))
+        rows.append(f"<div><dt>{escape(term)}</dt><dd>{definition}</dd></div>")
+    st.html(
+        '<section class="rw-study-note" aria-labelledby="normal-basic-terms">'
+        '<h2 id="normal-basic-terms">처음 보는 분을 위한 기본 용어</h2>'
+        f"<dl>{''.join(rows)}</dl></section>"
+    )
+
+
 def _term_card(term, text, detail=None):
     with st.container(border=True):
         st.markdown(f"#### {term}")
@@ -130,22 +143,45 @@ def show_glossary():
                     _term_card(term, text, detail)
 
 
-def checkpoint(key, question, options, correct, explanation):
-    cleared = st.session_state.setdefault("dashboard_checkpoints", {})
-    with st.container(border=True):
-        st.markdown("**한 문항으로 확인하기**")
-        if cleared.get(key):
-            st.success(f"확인 완료 · {explanation}")
-            return True
-        with st.form(f"checkpoint_{key}"):
-            response = st.radio(question, options, index=None)
-            submitted = st.form_submit_button("정답 확인")
-        if submitted:
-            if response == correct:
-                cleared[key] = True
-                st.rerun()
-            st.warning("위의 그림과 설명을 확인하고 다시 선택해 보세요.")
-    return False
+_CHECKPOINTS = {
+    "preview": (
+        "산세와 냉간압연은 각각 어떤 일을 하나요?",
+        ("산세에서 표면 산화철을 제거하고, 냉간압연에서 두께를 줄입니다.",
+         "산세에서 두께를 줄이고, 냉간압연에서 강판을 굳힙니다.",
+         "두 단계 모두 강판의 폭을 측정합니다."),
+        0,
+        "산세에서는 산 처리와 헹굼으로 표면을 준비하고, 냉간압연에서는 작업 롤이 강판을 눌러 두께를 줄입니다.",
+    ),
+    "normal": (
+        "S3 출측 장력과 같은 강판 구간을 가리키는 값은 무엇인가요?",
+        ("S3 입측 장력", "S4 입측 장력", "S5 출측 장력"),
+        1,
+        "S3을 나와 S4에 들어가기 전까지는 같은 강판 구간입니다.",
+    ),
+    "glossary": (
+        "입측 2.00 mm, 출측 1.50 mm인 스탠드의 압하율은 얼마인가요?",
+        ("0.5%", "25%", "75%"),
+        1,
+        "줄어든 두께 0.50 mm를 그 스탠드의 입측 두께 2.00 mm로 나누면 25%입니다.",
+    ),
+}
+
+
+@st.dialog("확인 문제", on_dismiss="rerun")
+def checkpoint(key, on_correct):
+    question, options, correct, explanation = _CHECKPOINTS[key]
+    with st.form(f"checkpoint_{key}"):
+        response = st.radio(question, options, index=None)
+        submitted = st.form_submit_button("정답 확인", type="primary")
+    if not submitted:
+        return
+    if response == options[correct]:
+        on_correct(explanation)
+        st.rerun()
+    if response is None:
+        st.warning("보기를 하나 골라 주세요.")
+    else:
+        st.warning("아직 정답이 아니에요. 다른 보기를 골라 다시 확인해 보세요.")
 
 
 _QUESTION_TOPICS = (

@@ -17,7 +17,7 @@ def _approved_quiz(db, journey_case_ids):
     items = []
     for row in db.execute(
         """SELECT q.quiz_id, q.quiz_kind, q.case_id, q.question, q.options_json,
-                  q.answer_index, q.explanation
+                  q.answer_index, q.explanation, q.pair_no
            FROM quiz_item q
            WHERE q.review_status = '교육 검토 통과' AND q.module_id IN (0, 1)
            ORDER BY q.quiz_id""",

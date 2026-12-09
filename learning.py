@@ -131,16 +131,19 @@ def review_score(attempt, checks, feedback):
 
 
 def show_learning_goals():
-    with st.expander("교육 목표와 학습 순서"):
-        st.markdown(
-            "공정 그림에서 강판의 위치를 찾고, <u>같은 제품군의 정상값과 비교</u>한 뒤, "
-            "<u>무엇을 봤는지 선임에게 설명</u>하는 것이 목표입니다.\n\n"
-            "1. 정상 공정 이해에서 <u>강판이 지나는 순서와 주요 수치</u>를 읽습니다.\n"
-            "2. 용어 사전과 이상 사례 분석에서 <u>관측값과 정상 참고값을 비교</u>합니다.\n"
-            "3. 대응 훈련에서 관측 사실과 다음 행동을 고르고, <u>선임에게 전달할 문장</u>을 써 봅니다.\n"
-            "4. 학습 평가에서 처음 보는 사례를 풀고, 보완할 내용이 있으면 <u>복습 후 새 사례로 다시 평가</u>합니다.",
-            unsafe_allow_html=True,
-        )
+    st.html("""
+        <section class="rw-study-note" aria-labelledby="normal-learning-goals">
+            <h2 id="normal-learning-goals">교육 목표와 학습 순서</h2>
+            <p>공정 그림에서 강판의 위치를 찾고, <u>같은 제품군의 정상값과 비교</u>한 뒤,
+               <u>무엇을 봤는지 선임에게 설명</u>하는 것이 목표입니다.</p>
+            <ol>
+                <li>정상 공정 이해에서 <u>강판이 지나는 순서와 주요 수치</u>를 읽습니다.</li>
+                <li>용어 사전과 이상 사례 분석에서 <u>관측값과 정상 참고값을 비교</u>합니다.</li>
+                <li>대응 훈련에서 관측 사실과 다음 행동을 고르고, <u>선임에게 전달할 문장</u>을 써 봅니다.</li>
+                <li>학습 평가에서 처음 보는 사례를 풀고, 보완할 내용이 있으면 <u>복습 후 새 사례로 다시 평가</u>합니다.</li>
+            </ol>
+        </section>
+    """)
 
 
 def _variable_text(variable, value):
