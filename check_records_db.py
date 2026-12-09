@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from records_db import RecordsError, StudyRecords, local_engine
+from records_db import ACCESS_CODE_PATTERN, RecordsError, StudyRecords, local_engine
 
 
 def check(engine):
@@ -27,11 +27,18 @@ def check(engine):
         records.save_quiz([item], [1])
         records.save_assessment("A", {"test": True})
         resumed = records.for_session(key)
+        code = resumed.access_code()
+        state_json = '{"learn_page":"학습 평가"}'
+        revision = resumed.save_progress(state_json, 0)
         if (not resumed.has_judgment(coil)
             or resumed.profile()[0] != "[시험] 연결 확인"
             or resumed.quiz_answers() != {1: 1}
             or [tuple(row) for row in resumed.journey_history()] != [(coil, step) for step in "ABCDE"]
             or tuple(resumed.saved_counts()) != (1, 1)
+            or not ACCESS_CODE_PATTERN.fullmatch(code)
+            or resumed.for_access_code(code).session_key != key
+            or resumed.load_progress() != (state_json, revision)
+            or resumed.save_progress("{}", 0) is not None
             or coil not in resumed.export_csv().decode("utf-8-sig")):
             raise RecordsError("기록 읽기, 중복 제출 또는 CSV 결과가 예상과 다릅니다.")
     finally:
@@ -67,7 +74,7 @@ def main():
         if "engine" in locals():
             engine.dispose()
 
-    print("통과. A~E 기록 저장, 재조회, 중복 처리, CSV 내보내기, 시험 행 삭제를 확인했습니다.")
+    print("통과. A~E 기록 저장, 학습 위치 복원, 중복 처리, CSV 내보내기, 시험 행 삭제를 확인했습니다.")
 
 
 if __name__ == "__main__":

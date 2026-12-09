@@ -398,6 +398,11 @@ export default function({ parentElement, data, setTriggerValue }) {
 
     parentElement.querySelector('[data-measure="entry"]').textContent = data.entry;
     parentElement.querySelector('[data-measure="exit"]').textContent = data.exit;
+    if (data.short_labels) {
+        for (const button of stages.slice(1, -1)) {
+            button.querySelector('.mill-name').textContent = 'S' + button.dataset.stage;
+        }
+    }
     if (data.preview) {
         return previewMill(parentElement.querySelector('.mill'), stages, data.preview, markSelection);
     }

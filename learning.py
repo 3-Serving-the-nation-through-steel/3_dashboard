@@ -8,6 +8,7 @@ import streamlit as st
 
 from data_utils import CLASS_NAMES, VARIABLES, display_value, label_names
 from records_db import RecordsError
+from study_session import remembered_selectbox
 
 
 PRACTICE_CASES = {
@@ -15,6 +16,11 @@ PRACTICE_CASES = {
     "D3-14760": (4, "force"),
     "D3-14646": (2, "motor_power"),
 }
+REPORT_PRACTICE_EXAMPLE = (
+    "예시 코일의 **S2에서 압연력**을 확인했습니다.",
+    "**관측 110 N, 정상 참고 100 N**으로 관측값이 높았습니다.",
+    "원인을 판단하려면 추가 자료가 필요합니다. **같은 위치의 압하율을 담당자와 확인하겠습니다.**",
+)
 ASSESSMENT_CASES = {
     "A": ("D3-16972", "D3-14218", 5, "gap"),
     "B": ("D3-18980", "D3-14575", 3, "force"),
@@ -125,14 +131,19 @@ def review_score(attempt, checks, feedback):
 
 
 def show_learning_goals():
-    with st.expander("교육 목표와 학습 순서"):
-        st.write("공정 그림에서 강판의 위치를 찾고, 같은 제품군의 정상값과 비교한 뒤, 무엇을 봤는지 선임에게 설명하는 것이 목표입니다.")
-        st.markdown(
-            "1. 정상 공정 이해에서 강판이 지나는 순서와 주요 수치를 읽습니다.\n"
-            "2. 용어 사전과 이상 사례 분석에서 관측값과 정상 참고값을 비교합니다.\n"
-            "3. 대응 훈련에서 관측 사실과 다음 행동을 고르고, 선임에게 전달할 문장을 써 봅니다.\n"
-            "4. 학습 평가에서 처음 보는 사례를 풀고, 보완할 내용이 있으면 복습 후 새 사례로 다시 평가합니다."
-        )
+    st.html("""
+        <section class="rw-study-note" aria-labelledby="normal-learning-goals">
+            <h2 id="normal-learning-goals">교육 목표와 학습 순서</h2>
+            <p>공정 그림에서 강판의 위치를 찾고, <u>같은 제품군의 정상값과 비교</u>한 뒤,
+               <u>무엇을 봤는지 선임에게 설명</u>하는 것이 목표입니다.</p>
+            <ol>
+                <li>정상 공정 이해에서 <u>강판이 지나는 순서와 주요 수치</u>를 읽습니다.</li>
+                <li>용어 사전과 이상 사례 분석에서 <u>관측값과 정상 참고값을 비교</u>합니다.</li>
+                <li>대응 훈련에서 관측 사실과 다음 행동을 고르고, <u>선임에게 전달할 문장</u>을 써 봅니다.</li>
+                <li>학습 평가에서 처음 보는 사례를 풀고, 보완할 내용이 있으면 <u>복습 후 새 사례로 다시 평가</u>합니다.</li>
+            </ol>
+        </section>
+    """)
 
 
 def _variable_text(variable, value):
@@ -177,32 +188,80 @@ def show_analysis_example():
         left, right = st.columns(2)
         left.metric("S2 압연력 관측값", "110 N")
         right.metric("S2 정상 참고값", "100 N")
-        st.write("110은 100보다 10만큼 큽니다. 기록할 사실은 ‘S2 압연력이 정상 참고값보다 높다’입니다.")
+        st.write("110은 100보다 10만큼 큽니다. 기록할 사실은 ‘**S2 압연력이 정상 참고값보다 높다**’입니다.")
         st.caption("다음에는 같은 위치의 압하율을 비교합니다. 참고값과의 차이는 추가로 살펴볼 단서입니다.")
 
 
-def show_analysis_question(case, stand, variable):
-    name, observed, reference, direction = show_observation_numbers(case, stand, variable)
-    records = st.session_state.setdefault("analysis_evidence", {})
-    if case["id"] in records:
+_ANALYSIS_REVIEW_STEPS = (
+    ("같은 스탠드의 다른 변수", "다음 · 유사 정상 코일 확인"),
+    ("같은 제품군의 유사 정상 코일", "다음 · 소재 조건 확인"),
+    ("소재 두께와 제품군 조건", "확인 완료하고 AI 결과 보기"),
+)
+
+
+def _show_similar_coil_comparison(case, stand, variable, name, observed):
+    normal = case.get("normal")
+    if not normal:
+        st.info("이 사례에 연결된 유사 정상 코일이 없습니다.")
         return
-    with st.form(f"case_evidence_{case['id']}"):
-        selected = st.radio("위의 관측값은 정상 참고값과 비교하면 어떤가요?", DIRECTIONS, index=None)
-        follow_up = st.selectbox(
-            "다음에 무엇을 확인해 볼까요?",
-            ("같은 스탠드의 다른 변수", "같은 제품군의 유사 정상 코일", "소재 두께와 제품군 조건"),
-            index=None,
-        )
-        submit = st.form_submit_button("비교 확인하고 분류 결과 보기", type="primary")
-    if submit:
-        if selected is None or follow_up is None:
-            st.warning("수치의 비교 결과와 추가로 확인할 항목을 각각 선택해 주세요.")
-        elif selected != direction:
-            st.warning(f"왼쪽 관측값 {observed}과 오른쪽 참고값 {reference}을 다시 비교해 보세요.")
+    st.caption(f"유사 정상 코일 {normal['id']} · 제품군 {case['prod']} · S{stand} · {name}")
+    matched = normal["stands"][stand - 1][variable]
+    unit = VARIABLES[variable][1]
+    suffix = "" if unit == "단위 미기재" else f" {unit}"
+    matched_text = "미제공" if matched is None else _variable_text(variable, matched) + suffix
+    current_column, normal_column = st.columns(2)
+    current_column.metric("이 코일 관측값", observed)
+    normal_column.metric("유사 정상 코일 관측값", matched_text)
+
+
+def show_analysis_question(case, stand, variable, *, show_coil):
+    name, observed, reference, direction = show_observation_numbers(case, stand, variable)
+    case_id = case["id"]
+    records = st.session_state.setdefault("analysis_evidence", {})
+    if case_id in records:
+        return
+    reviews = st.session_state.setdefault("analysis_review_steps", {})
+    saved_stand, saved_variable, step = reviews.get(case_id, (stand, variable, 0))
+    if (saved_stand, saved_variable) != (stand, variable):
+        step = 0
+
+    if step == 0:
+        with st.form(f"case_evidence_{case_id}"):
+            selected = st.radio("위의 관측값은 정상 참고값과 비교하면 어떤가요?", DIRECTIONS, index=None)
+            submit = st.form_submit_button("비교 확인하고 다음으로", type="primary")
+        if submit:
+            if selected is None:
+                st.warning("관측값과 정상 참고값의 비교 결과를 선택해 주세요.")
+            elif selected != direction:
+                st.warning(f"왼쪽 관측값 {observed}과 오른쪽 참고값 {reference}을 다시 비교해 보세요.")
+            else:
+                reviews[case_id] = (stand, variable, 1)
+                st.rerun()
+        return
+
+    title, button_label = _ANALYSIS_REVIEW_STEPS[step - 1]
+    with st.container(border=True):
+        st.subheader(f"{step} / {len(_ANALYSIS_REVIEW_STEPS)} · {title}")
+        if step == 1:
+            _case_table(case, stand, [key for key in VARIABLES if key != variable])
+        elif step == 2:
+            _show_similar_coil_comparison(case, stand, variable, name, observed)
+        else:
+            show_coil(case)
+        proceed = st.button(button_label, key=f"case_review_{case_id}_{step}", type="primary")
+
+    if proceed:
+        if step < len(_ANALYSIS_REVIEW_STEPS):
+            reviews[case_id] = (stand, variable, step + 1)
         else:
             fact = _observation_sentence(case, stand, name, observed, reference, direction)
-            records[case["id"]] = (stand, variable, fact, follow_up)
-            st.rerun()
+            follow_up = "\n".join(
+                f"{index}. {title}"
+                for index, (title, _) in enumerate(_ANALYSIS_REVIEW_STEPS, start=1)
+            )
+            records[case_id] = (stand, variable, fact, follow_up)
+            reviews.pop(case_id, None)
+        st.rerun()
 
 
 def _show_ai_matrix():
@@ -218,9 +277,9 @@ def show_report_example():
     with st.container(border=True):
         st.markdown("**선임에게 전달하는 세 문장 · 연습 예시**")
         st.markdown(
-            "1. **어디에서 봤나요?** 예시 코일의 S2에서 압연력을 확인했습니다.\n"
-            "2. **무슨 차이가 있었나요?** 관측 110 N, 정상 참고 100 N으로 관측값이 높았습니다.\n"
-            "3. **무엇을 더 볼까요?** 원인을 판단하려면 추가 자료가 필요합니다. 같은 위치의 압하율을 담당자와 확인하겠습니다."
+            f"1. 어디에서 봤나요? {REPORT_PRACTICE_EXAMPLE[0]}\n"
+            f"2. 무슨 차이가 있었나요? {REPORT_PRACTICE_EXAMPLE[1]}\n"
+            f"3. 무엇을 더 볼까요? {REPORT_PRACTICE_EXAMPLE[2]}"
         )
     _show_ai_matrix()
     show_comparison_calculation()
@@ -229,9 +288,9 @@ def show_report_example():
 def show_comparison_calculation():
     with st.expander("편차(%)와 퍼센트포인트(%p) 계산 예시"):
         st.write("**압연력 관측 110 N, 정상 참고 100 N**")
-        st.write("참고값에 비해 몇 퍼센트 다른지 구하려면 (110 − 100) ÷ 100 × 100 = +10%입니다.")
+        st.html("<p>참고값에 비해 몇 퍼센트 다른지 구하려면 (110 − 100) ÷ 100 × 100 = <strong>+10%</strong>입니다.</p>")
         st.write("**압하율 관측 24%, 정상 참고 20%**")
-        st.write("퍼센트로 표시된 두 수치의 차이는 24 − 20 = +4 퍼센트포인트(%p)입니다.")
+        st.html("<p>퍼센트로 표시된 두 수치의 차이는 24 − 20 = <strong>+4 퍼센트포인트(%p)</strong>입니다.</p>")
         st.caption("관측값이 참고값보다 낮으면 차이는 음수로 표시합니다.")
 
 
@@ -266,7 +325,7 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None):
     show_report_example()
     st.subheader("두 가지를 고르고 보고 문장 만들기")
     st.caption("수치에서 확인할 수 있는 사실을 먼저 고른 뒤, 선임에게 무엇을 요청할지 정해 보세요.")
-    case_id = st.selectbox("판단 연습 사례", available, key="judgment_case")
+    case_id = remembered_selectbox("판단 연습 사례", available, key="judgment_case")
     case = cases[case_id]
     stand, variable = picks[case_id]
     name, observed, reference, direction = show_observation_numbers(case, stand, variable)
@@ -317,18 +376,32 @@ def _practice_report(case_id):
         drafts = st.session_state.setdefault("practice_report_drafts", {})
         saved = drafts.get(case_id, ("", "", ""))
         with st.form(f"practice_report_{case_id}"):
-            location = st.text_input("사례·스탠드·변수", value=saved[0], max_chars=180)
-            numbers = st.text_input("관측값과 정상 참고값", value=saved[1], max_chars=220)
-            request = st.text_area("더 필요한 자료와 담당자에게 요청할 내용", value=saved[2], max_chars=400)
-            submitted = st.form_submit_button("연습 문장 확인")
-        if submitted:
+            location = st.text_input(
+                "사례·스탠드·변수", value=saved[0], max_chars=180,
+                placeholder=REPORT_PRACTICE_EXAMPLE[0].replace("**", ""),
+            )
+            numbers = st.text_input(
+                "관측값과 정상 참고값", value=saved[1], max_chars=220,
+                placeholder=REPORT_PRACTICE_EXAMPLE[1].replace("**", ""),
+            )
+            request = st.text_area(
+                "더 필요한 자료와 담당자에게 요청할 내용", value=saved[2], max_chars=400,
+                placeholder=REPORT_PRACTICE_EXAMPLE[2].replace("**", ""),
+            )
+            confirm, draft = st.columns(2)
+            submitted = confirm.form_submit_button("연습 문장 확인", type="primary")
+            save_draft = draft.form_submit_button("임시 저장")
+        if save_draft:
+            drafts[case_id] = (location, numbers, request)
+            st.info("작성 중인 문장을 임시 저장했어요.")
+        elif submitted:
             lines = tuple(value.strip() for value in (location, numbers, request))
             if not all(lines):
                 st.warning("어디에서 무엇을 봤는지, 두 수치, 확인 요청을 한 줄씩 적어 보세요.")
                 return
             drafts[case_id] = lines
             st.success("세 부분을 모두 작성했습니다. 아래 문장에서 두 수치의 단위와 구체적인 확인 요청이 들어갔는지 확인해 보세요.")
-        if case_id in drafts:
+        if case_id in drafts and all(drafts[case_id]):
             st.text("\n".join(drafts[case_id]))
 
 
@@ -366,7 +439,7 @@ def _assessment_comparison(form, attempt, case):
         st.markdown("**푸는 순서 · 예시 숫자로 먼저 보기**")
         st.markdown(
             "1. **비교 조건 맞추기.** 이 앱에서 제품군은 입측·출측 두께, 폭, 입측 항복강도 조건이 같은 코일을 묶은 번호이고, "
-            "스탠드는 압연기가 있는 위치입니다. 제품군과 위치가 모두 같은 참고값을 고릅니다.\n"
+            "스탠드는 압연기가 있는 위치입니다. **제품군과 위치가 모두 같은 참고값**을 고릅니다.\n"
             "2. **한 줄씩 읽기.** 압연력은 강판을 누르는 힘입니다. 관측 90 N, 참고 100 N이면 관측값이 낮습니다. "
             "압하율은 그 위치에서 두께가 줄어든 비율입니다. 관측 24%, 참고 20%이면 관측값이 높습니다.\n"
             "3. **확인한 사실 전달하기.** ‘같은 조건에서 압연력은 낮고 압하율은 높았습니다’라고 전달합니다. "
@@ -455,7 +528,7 @@ def _second_section(form, attempt, ai_case, stand, variable, save_assessment):
         prediction = left.radio("AI가 내린 판단", ("정상", "이상"), index=None, horizontal=True)
         label = right.radio("원본 라벨의 판단", ("정상", "이상"), index=None, horizontal=True)
         outcome = st.selectbox("두 결과를 비교하면?", tuple(CLASS_NAMES.values()), index=None)
-        st.caption("보고에는 사례·위치, 두 수치와 변수명, 더 확인할 자료와 담당자 확인 요청을 넣어 보세요.")
+        st.caption("보고에는 **사례·위치**, **두 수치와 변수명**, **더 확인할 자료와 담당자 확인 요청**을 넣어 보세요.")
         report = st.text_area(
             "멘토에게 전달할 관측 보고", max_chars=1200,
             placeholder="① 사례와 위치에서 확인한 변수 ② 관측값과 정상 참고값 ③ 더 필요한 자료와 담당자에게 요청할 내용",
@@ -491,7 +564,7 @@ def _result(form, attempt):
     else:
         status = "수료" if review["passed"] else "보완 필요"
         st.metric(f"{form}형 · {status}", f"{review['total']}/100점")
-        st.caption("수료 기준 80점 이상 · AI 예측과 원본 라벨을 각각 구분 · 담당자 확인 요청과 권한 범위 준수")
+        st.caption("수료 기준 **80점 이상** · AI 예측과 원본 라벨을 각각 구분 · 담당자 확인 요청과 권한 범위 준수")
         st.table(pd.DataFrame({"항목": GOALS, "받은 점수": review["scores"], "배점": WEIGHTS}))
         st.write("**교육 담당자 피드백**")
         st.text(review["feedback"])
@@ -502,20 +575,8 @@ def _result(form, attempt):
                 st.write(attempt[key])
 
 
-def _mentor_review(attempts, save_assessment):
-    submitted_forms = [form for form, attempt in attempts.items() if "report" in attempt]
-    if not submitted_forms:
-        st.info("이 브라우저에 교육생이 제출한 평가가 표시됩니다.")
-        return
-    pending = next((form for form in submitted_forms if "review" not in attempts[form]), submitted_forms[-1])
-    form = st.selectbox(
-        "채점할 평가", submitted_forms, index=submitted_forms.index(pending),
-        format_func=lambda value: f"{value}형", key="review_form",
-    )
-    attempt = attempts[form]
+def show_assessment_submission(form, attempt):
     _result(form, attempt)
-    if "review" in attempt:
-        return
     st.caption(f"평가 사례 {' / '.join(attempt['case_ids'])}")
     with st.expander("제출한 답안과 관측 보고", expanded=True):
         st.write("**예비 판단의 근거**")
@@ -524,7 +585,26 @@ def _mentor_review(attempts, save_assessment):
         st.text(attempt["follow_up"])
         st.write("**관측 보고**")
         st.text(attempt["report"])
-    with st.form(f"mentor_review_{form}"):
+        answers = attempt.get("ai_answers", {})
+        if answers:
+            st.text(f"AI 판단 {answers['prediction']} · 원본 라벨 {answers['label']} · 분류 비교 {answers['outcome']}")
+    answers = attempt.get("first_answers")
+    if answers:
+        with st.expander("공정 순서·용어·수치 비교 답안"):
+            st.text(" → ".join(answers["order"]))
+            st.text(answers["roll"])
+            for question, answer in zip(TERM_QUESTIONS, answers["terms"]):
+                st.text(f"{question} · {answer}")
+            st.text(f"정상 참고값 · 제품군 {answers['product']} · 스탠드 {answers['stand']}")
+            st.text(f"관측값 · 압연력 {answers['force_direction']} · 압하율 {answers['reduction_direction']}")
+            st.text(answers["inference"])
+
+
+def show_assessment_review(form, attempt, key, save_review):
+    show_assessment_submission(form, attempt)
+    if "review" in attempt:
+        return
+    with st.form(f"mentor_review_{key}"):
         st.markdown("**충족한 항목만 선택하세요. 항목마다 5점입니다.**")
         checks = [st.checkbox(criterion) for criterion in REVIEW_CRITERIA]
         feedback = st.text_area("채점 근거와 피드백", max_chars=1200)
@@ -534,14 +614,7 @@ def _mentor_review(attempts, save_assessment):
             st.warning("신입에게 전달할 채점 근거와 피드백을 입력해 주세요.")
             return
         review = review_score(attempt, checks, feedback.strip())
-        if save_assessment:
-            try:
-                save_assessment(form, {**attempt, "review": review})
-            except RecordsError:
-                st.error("채점을 기록 DB에 저장하지 못했습니다. 연결을 확인한 뒤 다시 제출해 주세요.")
-                return
-        attempt["review"] = review
-        _next_step()
+        save_review({**attempt, "review": review})
 
 
 def _retraining(attempt, change_page, *, final=False):
@@ -568,13 +641,10 @@ def _retraining(attempt, change_page, *, final=False):
         _next_step()
 
 
-def show_assessment(cases, change_page, *, require_login=False, save_assessment=None):
+def show_assessment(cases, change_page, *, save_assessment=None):
     st.title("학습 평가")
-    st.caption("A형 첫 평가 · 미달 시 복습 후 B형 재평가 · 같은 브라우저에서 교육 담당자가 서술 답안을 채점합니다.")
+    st.caption("A형 첫 평가 · 미달 시 복습 후 B형 재평가 · 교육 담당자가 서술 답안을 채점합니다.")
     attempts = st.session_state.setdefault("learning_attempts", {})
-    if st.session_state.role == "trainer":
-        _mentor_review(attempts, save_assessment)
-        return
     if not RESERVED_CASE_IDS.issubset(cases):
         st.warning("평가 사례를 열 수 없습니다. 평가에 필요한 코일이 데이터 파일에 들어 있는지 확인해 주세요.")
         return
@@ -592,10 +662,7 @@ def show_assessment(cases, change_page, *, require_login=False, save_assessment=
         if form == "B" and "review" in attempt and not attempt["review"]["passed"]:
             _retraining(attempt, change_page, final=True)
         elif "review" not in attempt:
-            if require_login:
-                st.write("같은 브라우저 탭에서 로그아웃한 뒤 교육 담당자 계정으로 로그인하면 채점할 수 있습니다.")
-            else:
-                st.write("같은 브라우저 탭의 왼쪽에서 **교육 담당자 모드**를 누르면 채점할 수 있습니다.")
+            st.write("채점이 끝나면 내 학습 기록에서 결과와 피드백을 확인할 수 있습니다.")
         return
     st.subheader(f"{form}형 {'첫 평가' if form == 'A' else '재평가'}")
     comparison_id, ai_id, stand, variable = ASSESSMENT_CASES[form]
