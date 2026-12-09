@@ -13,17 +13,16 @@ BASE = Path(__file__).resolve().parent / "data"
 RESULT_CODES = {"정탐": "TP", "오탐": "FP", "미탐": "FN", "정상": "Normal"}
 
 
-def _approved_quiz(db, course_cases):
+def _approved_quiz(db, journey_case_ids):
     items = []
     for row in db.execute(
         """SELECT q.quiz_id, q.quiz_kind, q.case_id, q.question, q.options_json,
                   q.answer_index, q.explanation
-           FROM quiz_item q LEFT JOIN edu_case e USING (case_id)
+           FROM quiz_item q
            WHERE q.review_status = '교육 검토 통과' AND q.module_id IN (0, 1)
-                 AND (q.case_id IS NULL OR e.status = '확정')
            ORDER BY q.quiz_id""",
     ):
-        if row["case_id"] is not None and row["case_id"] not in course_cases:
+        if row["case_id"] is not None and row["case_id"] not in journey_case_ids:
             continue
         options = json.loads(row["options_json"])
         if (not isinstance(options, list) or len(options) < 2
@@ -43,40 +42,49 @@ def _observations(db, case_id):
     return values
 
 
-def _case(db, case_id, product_groups, candidates):
+def _case(db, case_id, product_groups, candidate):
+    scheme = candidate["eval_scheme"] if candidate else "A"
     row = db.execute(
-        """SELECT r.*, c.product_id, c.dataset_id, p.thickness_entry, p.thickness_exit, p.width,
-                  p.ys_entry, p.ys_exit, n.matched_case_id
+        """SELECT r.*, c.product_id, c.dataset_id, c.is_new_product_b,
+                  p.thickness_entry, p.thickness_exit, p.width, p.ys_entry, p.ys_exit,
+                  n.matched_case_id, active_run.threshold
            FROM v_case_result r
            JOIN coil_case c USING (case_id)
            JOIN product p ON p.product_id = c.product_id
+           JOIN model_run active_run ON active_run.eval_scheme = r.eval_scheme AND active_run.is_active = 1
            LEFT JOIN normal_match n ON n.eval_scheme = r.eval_scheme AND n.case_id = r.case_id
-           WHERE r.eval_scheme = 'A' AND r.case_id = ?""", (case_id,),
+           WHERE r.eval_scheme = ? AND r.case_id = ?""", (scheme, case_id),
     ).fetchone()
     if row is None or row["result"] not in RESULT_CODES:
-        raise ValueError(f"평가 A의 사례 {case_id}에 활성 예측이 없습니다.")
+        raise ValueError(f"평가 {scheme}의 사례 {case_id}에 활성 예측이 없습니다.")
 
-    baseline = {
-        (value["stand_no"], value["variable"]): value
-        for value in db.execute(
-            """SELECT stand_no, variable, median, p05, p95, n_normal FROM product_baseline
-               WHERE eval_scheme = 'A' AND product_id = ?""",
-            (row["product_id"],),
-        )
-    }
+    new_product = scheme == "B" and bool(row["is_new_product_b"])
+    baseline = {}
+    if not new_product:
+        baseline = {
+            (value["stand_no"], value["variable"]): value
+            for value in db.execute(
+                """SELECT stand_no, variable, median, p05, p95, n_normal FROM product_baseline
+                   WHERE eval_scheme = ? AND product_id = ? AND n_normal >= 30""",
+                (scheme, row["product_id"]),
+            )
+        }
     observations = _observations(db, case_id)
     stands = []
     for point in observations:
         stand = {}
         for variable in VARIABLES:
-            limits = baseline[point["stand_no"], variable]
-            ref = limits["median"]
+            limits = baseline.get((point["stand_no"], variable))
             current = point[variable]
+            if limits is None:
+                stand[variable] = {"val": current, "ref": None, "pct": None, "p05": None, "p95": None, "n": None}
+                continue
+            ref = limits["median"]
             stand[variable] = {"val": current, "ref": ref, "pct": (current - ref) / ref * 100 if ref else 0,
                                "p05": limits["p05"], "p95": limits["p95"], "n": limits["n_normal"]}
         stands.append(stand)
     normal = None
-    if row["matched_case_id"]:
+    if not new_product and row["matched_case_id"]:
         normal = {
             "id": row["matched_case_id"],
             "stands": [
@@ -89,10 +97,13 @@ def _case(db, case_id, product_groups, candidates):
             "SELECT label_name FROM anomaly_label WHERE case_id = ? ORDER BY label_name", (case_id,),
         )
     ]
-    candidate = candidates.get(case_id)
     return {
         "id": case_id, "prod": product_groups[row["product_id"]], "product_id": row["product_id"],
         "dataset_id": row["dataset_id"], "candidate_status": candidate["status"] if candidate else None,
+        "module_id": candidate["module_id"] if candidate else None,
+        "eval_scheme": scheme, "threshold": row["threshold"],
+        "model": f"{row['model_name']} {row['model_version']}", "decision_rule": row["decision_rule"],
+        "has_full_baseline": len(baseline) == len(observations) * len(VARIABLES),
         "entry": {"thickness": row["thickness_entry"], "width": int(row["width"]), "ys": row["ys_entry"]},
         "exit": {"thickness": row["thickness_exit"], "ys": row["ys_exit"]},
         "p": row["score"], "pred": bool(row["pred_label"]), "kind": RESULT_CODES[row["result"]],
@@ -104,7 +115,7 @@ def _case(db, case_id, product_groups, candidates):
     }
 
 
-def load_service_cases(path, assessment_ids):
+def load_service_cases(path, assessment_ids, *, preview_candidates=False):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
         run = db.execute(
@@ -115,17 +126,19 @@ def load_service_cases(path, assessment_ids):
             raise ValueError("service.db에 활성 평가 A 모델이 없습니다.")
         candidates = {
             row["case_id"]: row for row in db.execute(
-                """SELECT e.case_id, e.hide_ai_first, e.status, m.key_variable
+                """SELECT e.case_id, e.module_id, e.hide_ai_first, e.status, m.key_variable, selected_run.eval_scheme
                    FROM edu_case e JOIN edu_module m USING (module_id)
+                   JOIN model_run selected_run ON selected_run.run_id = e.run_id
                    JOIN v_case_result r ON r.case_id = e.case_id
-                     AND r.eval_scheme = 'A' AND r.pred_label IS NOT NULL
-                   WHERE e.module_id IN (0, 1) AND e.status IN ('후보', '확정')
+                     AND r.eval_scheme = selected_run.eval_scheme AND r.pred_label IS NOT NULL
+                   WHERE e.status IN ('후보', '확정')
                    ORDER BY e.module_id, e.sort_order""",
             )
         }
         product_groups = {
             row[0]: i for i, row in enumerate(db.execute(
-                "SELECT DISTINCT product_id FROM coil_case WHERE load_reason = '평가 A' ORDER BY product_id",
+                """SELECT product_id FROM coil_case WHERE load_reason IN ('평가 A', '평가 B')
+                   GROUP BY product_id ORDER BY MAX(load_reason = '평가 A') DESC, product_id""",
             ))
         }
         ranges = defaultdict(list)
@@ -135,8 +148,12 @@ def load_service_cases(path, assessment_ids):
             if center:
                 ranges[variable].append(max(abs(low - center), abs(high - center)) / abs(center) * 100)
 
+        journey_statuses = {"확정", "후보"} if preview_candidates else {"확정"}
+        journey_case_ids = tuple(
+            case_id for case_id, candidate in candidates.items() if candidate["status"] in journey_statuses
+        )
         available = dict.fromkeys([*candidates, *sorted(assessment_ids)])
-        cases = [_case(db, case_id, product_groups, candidates) for case_id in available]
+        cases = [_case(db, case_id, product_groups, candidates.get(case_id)) for case_id in available]
         for case in cases:
             if any(value is None for value in case["tension"]):
                 case["tension"] = []
@@ -147,7 +164,7 @@ def load_service_cases(path, assessment_ids):
         # Select a stand to discuss by observed deviation, without using the original fault label.
         guided = {
             case_id: (
-                max(range(1, 6), key=lambda stand: abs(case["stands"][stand - 1][variable]["pct"])),
+                max(range(1, 6), key=lambda stand: abs(case["stands"][stand - 1][variable]["pct"] or 0)),
                 variable,
             )
             for case_id, (case, variable) in practice.items() if variable in VARIABLES
@@ -162,7 +179,8 @@ def load_service_cases(path, assessment_ids):
             "cases": cases, "threshold": run["threshold"], "guided_cases": guided,
             "model": f"{run['model_name']} {run['model_version']}", "decision_rule": run["decision_rule"],
             "normal_p95": {variable: max(median(samples), .01) for variable, samples in ranges.items()},
-            "materials": materials, "approved_quiz": _approved_quiz(db, candidates),
+            "materials": materials, "journey_case_ids": journey_case_ids,
+            "approved_quiz": _approved_quiz(db, set(journey_case_ids)),
         }
 
 

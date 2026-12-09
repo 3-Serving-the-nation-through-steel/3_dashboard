@@ -1,9 +1,13 @@
-# ── 데이터 (Cloud 배포용 기준 DB와 빈 초기 학습 DB는 예외) ──
+# ── 데이터 및 로컬 학습 기록 ──
 data/*
 !data/.gitkeep
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
 !data/service.db
-!data/local.db
-data/*.db-*
 *.csv
 *.pkl
 *.parquet
@@ -21,7 +25,7 @@ data/*.db-*
 
 # ── 비밀번호·API 키 (절대 올리면 안 돼요) ──
 .env
-.streamlit/secrets.toml
+**/.streamlit/secrets.toml
 
 # ── 파이썬이 자동으로 만드는 파일 ──
 __pycache__/

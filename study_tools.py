@@ -1,4 +1,5 @@
 """Glossary visuals, checkpoint questions, and a learning-material question helper."""
+from html import escape
 import json
 from http.client import HTTPException
 from os import getenv
@@ -8,7 +9,7 @@ from urllib.request import Request, urlopen
 import streamlit as st
 
 from data_utils import VARIABLES
-from glossary import COMPARISON_TERMS, PROCESS_STAGES, PROCESS_TERMS, VARIABLE_GUIDE
+from glossary import COMPARISON_TERMS, PROCESS_STAGES, PROCESS_TERMS, VARIABLE_GUIDE, VARIABLE_GUIDE_EMPHASIS
 from process_lab import ROUTE
 
 
@@ -60,14 +61,48 @@ _VISUAL_TEXT = {
 }
 
 
+_TERM_EMPHASIS = {
+    "연속식 냉간압연(TCM)": ("목표 두께까지 얇게 만드는 공정",),
+    "코일과 스트립": ("긴 강판을 두루마리처럼 감아 놓은 것", "길고 평평한 띠 모양의 강판"),
+    "입측과 출측": ("강판이 들어오는 쪽", "나오는 쪽"),
+    "스탠드와 작업 롤": ("압연기 한 대", "강판에 직접 닿는 위아래의 원통"),
+    "두께와 폭": ("앞면과 뒷면 사이 거리", "왼쪽 가장자리에서 오른쪽 가장자리까지의 거리"),
+    "항복강도": ("영구적인 변형이 남기 시작할 때의 응력",),
+    "장력": ("길이 방향으로 당기는 힘",),
+    "제품군": ("입측 두께, 출측 두께, 폭, 입측 항복강도",),
+    "제품군 정상 참고값": ("같은 제품군과 같은 스탠드",),
+    "유사 정상 코일": ("예제에 연결된 정상 코일 한 건",),
+    "참고값 대비 편차": ("비교 기준보다 얼마나 높거나 낮은지", "+10%"),
+    "AI 예측과 원본 정답": ("모델이 공정 수치를 보고 붙인 분류", "합성 데이터를 만들 때 기록한 이상 여부"),
+    "정탐·오탐·미탐·정상 일치": (
+        "이상 사례에 모델이 경보를 낸", "정상 사례에 경보를 낸",
+        "이상 사례에 경보를 내지 않은", "원본과 AI가 모두 정상",
+    ),
+    **{name: (VARIABLE_GUIDE_EMPHASIS[key][0],) for key, (name, _) in VARIABLES.items()},
+}
+_TERM_EXAMPLE_EMPHASIS = {name: (VARIABLE_GUIDE_EMPHASIS[key][2],) for key, (name, _) in VARIABLES.items()}
+
+
+def _color_key_phrases(text, phrases):
+    content = escape(text)
+    for phrase in phrases:
+        key = escape(phrase)
+        content = content.replace(key, f'<strong style="color:var(--rw-accent)">{key}</strong>', 1)
+    return content
+
+
+def show_term_definition(term, text):
+    st.markdown(_color_key_phrases(text, _TERM_EMPHASIS.get(term, ())), unsafe_allow_html=True)
+
+
 def _term_card(term, text, detail=None):
     with st.container(border=True):
         st.markdown(f"#### {term}")
         if term in _VISO:
             st.html(f'{_FIGURES}<div class="term-figure" role="img" aria-label="{_VISUAL_TEXT[term]}">{_VISO[term]}</div>')
-        st.write(text)
+        show_term_definition(term, text)
         if detail:
-            st.caption(detail)
+            st.caption(_color_key_phrases(detail, _TERM_EXAMPLE_EMPHASIS.get(term, ())), unsafe_allow_html=True)
 
 
 def show_glossary():

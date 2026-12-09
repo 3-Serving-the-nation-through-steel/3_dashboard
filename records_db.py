@@ -1,12 +1,20 @@
 """ROLL WATCH records stored in PostgreSQL or in the local SQLite database."""
 from contextlib import closing, contextmanager
 import csv
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from io import StringIO
 import json
+from os import name as os_name
 from pathlib import Path
+import re
+from secrets import choice
 import sqlite3
+from string import ascii_uppercase, digits
+from tempfile import TemporaryDirectory
+from uuid import uuid4
 
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import bindparam, create_engine, event, text
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -14,15 +22,62 @@ import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
 
+ACCESS_CODE_PATTERN = re.compile(r"[A-Z][0-9]{6}")
+LEGACY_ACCESS_CODE_PATTERN = re.compile(r"[0-9A-HJ-KM-NP-Z]{8}")
+# Reserve a prefix for seven-character codes in the existing eight-character column.
+ACCESS_CODE_PREFIX = ":"
+LOCAL_SCHEMA = Path(__file__).with_name("schema_local.sql")
+TRAINING_GROUP = "COALESCE(activity.group_name, learner.learner_group)"
+TRAINING_SCOPE = f"(:all_learners = 1 OR {TRAINING_GROUP} IN :groups)"
+TRAINING_SESSION_IDS = f"""
+    SELECT learner.session_key FROM learning_session learner
+    LEFT JOIN learning_activity activity USING (session_key)
+    WHERE {TRAINING_SCOPE}
+"""
+
+
+def _training_scope_params(groups):
+    return {"all_learners": int(groups is None), "groups": groups or ()}
+
+
+def report_submission_id(report):
+    if "submission_id" in report:
+        return report["submission_id"]
+    legacy = json.dumps([report["judgment"], report["memo"]], ensure_ascii=False)
+    return sha256(legacy.encode()).hexdigest()
+
+
 class RecordsError(RuntimeError):
     """A records operation failed. The message is safe to display in the app."""
 
 
+def _seed_local_records(path, seed_path):
+    if path.exists() or seed_path is None or not seed_path.is_file():
+        return
+    with TemporaryDirectory(dir=path.parent) as temporary:
+        copy = Path(temporary) / "records.db"
+        with (
+            closing(sqlite3.connect(seed_path.resolve().as_uri() + "?mode=ro", uri=True)) as seed,
+            closing(sqlite3.connect(copy)) as destination,
+        ):
+            seed.backup(destination)
+        try:
+            if os_name == "nt":
+                copy.rename(path)
+            else:
+                path.hardlink_to(copy)
+        except FileExistsError:
+            # Another server process already initialized the records file.
+            pass
+
+
 @st.cache_resource
-def local_engine(path):
+def local_engine(path, seed_path=None, *, schema=None):
     path = Path(path).resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
-    schema = Path(__file__).with_name("schema_local.sql").read_text(encoding="utf-8")
+    _seed_local_records(path, seed_path)
+    if schema is None:
+        schema = LOCAL_SCHEMA.read_text(encoding="utf-8")
     with closing(sqlite3.connect(path, timeout=15)) as database:
         database.executescript(schema)
 
@@ -38,7 +93,7 @@ def local_engine(path):
     return engine
 
 
-def open_study(path, session_key):
+def open_study(path, session_key=None, *, seed_path=None):
     try:
         external = "records" in st.secrets.get("connections", {})
     except StreamlitSecretNotFoundError as exc:
@@ -54,7 +109,7 @@ def open_study(path, session_key):
                 "records", type="sql", pool_pre_ping=True, pool_recycle=280, hide_parameters=True,
             )
             return StudyRecords(lambda: connection.session, session_key, "외부 PostgreSQL")
-        engine = local_engine(path)
+        engine = local_engine(path, seed_path, schema=LOCAL_SCHEMA.read_text(encoding="utf-8"))
         return StudyRecords(lambda: Session(engine), session_key, "로컬 SQLite")
     except (SQLAlchemyError, sqlite3.Error, OSError, ImportError, TypeError, ValueError):
         raise RecordsError("학습 기록 DB 설정을 확인해 주세요.") from None
@@ -76,6 +131,154 @@ class StudyRecords:
                 yield session
         except SQLAlchemyError:
             raise RecordsError("학습 기록 DB를 읽거나 저장하지 못했습니다.") from None
+
+    def issue_session(self, alias="ROLL WATCH 학습자", group_name=None):
+        key = uuid4().hex
+        issued = self.for_session(key)
+        with self._transaction() as session:
+            session.execute(text(
+                "INSERT INTO learning_session(session_key, alias) VALUES (:key, :alias)"
+            ), {"key": key, "alias": alias})
+            session.execute(text(
+                "INSERT INTO learning_resume(session_key, state_json, revision) VALUES (:key, '{}', 1)"
+            ), {"key": key})
+            issued._record_activity(session, group_name)
+            issued._assign_access_code(session)
+        return issued
+
+    def for_access_code(self, code):
+        stored_code = ACCESS_CODE_PREFIX + code if ACCESS_CODE_PATTERN.fullmatch(code) else code
+        with self._transaction() as session:
+            key = session.execute(text(
+                "SELECT session_key FROM learning_access_code WHERE access_code = :code"
+            ), {"code": stored_code}).scalar()
+        return self.for_session(key) if key else None
+
+    def _assign_access_code(self, session):
+        lookup = text("SELECT access_code FROM learning_access_code WHERE session_key = :key")
+        existing = session.execute(lookup, {"key": self.session_key}).scalar()
+        if existing:
+            return existing.removeprefix(ACCESS_CODE_PREFIX)
+        for _ in range(8):
+            code = choice(ascii_uppercase) + "".join(choice(digits) for _ in range(6))
+            assigned = session.execute(text(
+                """INSERT INTO learning_access_code(access_code, session_key) VALUES (:code, :key)
+                   ON CONFLICT DO NOTHING RETURNING access_code"""
+            ), {"code": ACCESS_CODE_PREFIX + code, "key": self.session_key}).scalar()
+            if assigned:
+                return code
+            existing = session.execute(lookup, {"key": self.session_key}).scalar()
+            if existing:
+                return existing.removeprefix(ACCESS_CODE_PREFIX)
+        raise RecordsError("빈 학습 코드를 찾지 못했습니다. 다시 발급해 주세요.")
+
+    def access_code(self):
+        with self._transaction() as session:
+            return self._assign_access_code(session)
+
+    def load_progress(self):
+        with self._transaction() as session:
+            row = session.execute(text(
+                """SELECT p.state_json, p.revision FROM learning_session s
+                   LEFT JOIN learning_resume p USING (session_key)
+                   WHERE s.session_key = :key"""
+            ), {"key": self.session_key}).first()
+            return (row[0] or "{}", row[1] or 0) if row is not None else None
+
+    def save_progress(self, state_json, revision):
+        with self._transaction() as session:
+            parameters = {"key": self.session_key, "state": state_json, "revision": revision}
+            if revision == 0:
+                statement = """INSERT INTO learning_resume(session_key, state_json, revision)
+                               VALUES (:key, :state, 1) ON CONFLICT(session_key) DO NOTHING
+                               RETURNING revision"""
+            else:
+                statement = """UPDATE learning_resume SET state_json = :state, revision = revision + 1
+                               WHERE session_key = :key AND revision = :revision
+                               RETURNING revision"""
+            saved_revision = session.execute(text(statement), parameters).scalar()
+            if saved_revision is not None:
+                self._record_activity(session)
+            return saved_revision
+
+    def _record_activity(self, session, group_name=None):
+        last_activity = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S")
+        session.execute(text(
+            """INSERT INTO learning_activity(session_key, group_name, last_activity_at)
+               VALUES (:key, :group_name, :last_activity)
+               ON CONFLICT(session_key) DO UPDATE SET last_activity_at = excluded.last_activity_at"""
+        ), {"key": self.session_key, "group_name": group_name, "last_activity": last_activity})
+
+    def report_reviews(self):
+        with self._transaction() as session:
+            rows = session.execute(text(
+                """SELECT case_id, submission_id, feedback FROM learning_report_review
+                   WHERE session_key = :key"""
+            ), {"key": self.session_key}).all()
+        return {(case_id, submission): feedback for case_id, submission, feedback in rows}
+
+    def training_roster(self, groups):
+        parameters = _training_scope_params(groups)
+        with self._transaction() as session:
+            learners = session.execute(text(f"""
+                SELECT learner.session_key, learner.alias,
+                       learner.started_at, activity.last_activity_at, resume.state_json, resume.revision,
+                       (SELECT MAX(entered_at) FROM case_progress p WHERE p.session_key = learner.session_key) AS last_visit,
+                       (SELECT COUNT(*) FROM judgment_submission j WHERE j.session_key = learner.session_key) AS judgments,
+                       (SELECT COUNT(*) FROM quiz_answer q WHERE q.session_key = learner.session_key) AS quiz_answers
+                FROM learning_session learner
+                LEFT JOIN learning_activity activity USING (session_key)
+                LEFT JOIN learning_resume resume USING (session_key)
+                WHERE {TRAINING_SCOPE}
+            """).bindparams(bindparam("groups", expanding=True)), parameters).mappings().all()
+            assessments = session.execute(text(f"""
+                SELECT session_key, form, result_json FROM roll_watch_assessment
+                WHERE session_key IN ({TRAINING_SESSION_IDS})
+            """).bindparams(bindparam("groups", expanding=True)), parameters).all()
+            reports = session.execute(text(f"""
+                SELECT session_key, case_id, submission_id, feedback FROM learning_report_review
+                WHERE session_key IN ({TRAINING_SESSION_IDS})
+            """).bindparams(bindparam("groups", expanding=True)), parameters).all()
+        roster = {row["session_key"]: {**row, "progress": json.loads(row["state_json"] or "{}"),
+                                     "assessments": {}, "report_reviews": {}} for row in learners}
+        for key, form, result in assessments:
+            if key in roster:
+                roster[key]["assessments"][form] = (json.loads(result), result)
+        for key, case_id, submission, feedback in reports:
+            if key in roster:
+                roster[key]["report_reviews"][case_id, submission] = feedback
+        return roster
+
+    def save_assessment_review(self, groups, learner_key, form, original, graded):
+        with self._transaction() as session:
+            return session.execute(text(f"""
+                UPDATE roll_watch_assessment SET result_json = :graded
+                WHERE session_key = :key AND form = :form AND result_json = :original
+                      AND session_key IN ({TRAINING_SESSION_IDS})
+                RETURNING form
+            """).bindparams(bindparam("groups", expanding=True)), {
+                **_training_scope_params(groups), "key": learner_key, "form": form, "original": original,
+                "graded": json.dumps(graded, ensure_ascii=False),
+            }).scalar() is not None
+
+    def save_report_review(self, groups, learner_key, case_id, submission, revision, feedback):
+        with self._transaction() as session:
+            return session.execute(text(f"""
+                INSERT INTO learning_report_review(session_key, case_id, submission_id, feedback)
+                SELECT session_key, :case_id, :submission, :feedback FROM learning_resume
+                WHERE session_key = :key AND revision = :revision AND session_key IN ({TRAINING_SESSION_IDS})
+                ON CONFLICT DO NOTHING RETURNING case_id
+            """).bindparams(bindparam("groups", expanding=True)), {
+                **_training_scope_params(groups), "key": learner_key, "case_id": case_id,
+                "submission": submission, "revision": revision, "feedback": feedback,
+            }).scalar() is not None
+
+    def assessments(self):
+        with self._transaction() as session:
+            rows = session.execute(text(
+                "SELECT form, result_json FROM roll_watch_assessment WHERE session_key = :key ORDER BY form"
+            ), {"key": self.session_key}).all()
+        return {form: json.loads(result) for form, result in rows}
 
     def _start(self, session):
         session.execute(text(
@@ -160,11 +363,13 @@ class StudyRecords:
     def save_assessment(self, form, attempt):
         with self._transaction() as session:
             self._start(session)
-            session.execute(text(
+            saved = session.execute(text(
                 """INSERT INTO roll_watch_assessment(session_key, form, result_json)
                    VALUES (:key, :form, :result)
-                   ON CONFLICT(session_key, form) DO UPDATE SET result_json = excluded.result_json"""
-            ), {"key": self.session_key, "form": form, "result": json.dumps(attempt, ensure_ascii=False)})
+                   ON CONFLICT(session_key, form) DO NOTHING RETURNING form"""
+            ), {"key": self.session_key, "form": form, "result": json.dumps(attempt, ensure_ascii=False)}).scalar()
+            if saved is None:
+                raise RecordsError("이미 제출된 평가입니다. 저장된 기록을 다시 불러와 주세요.")
 
     def saved_counts(self):
         with self._transaction() as session:
