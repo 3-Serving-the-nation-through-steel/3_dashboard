@@ -1,3 +1,7 @@
+[browser]
+# 화면 명령마다 사용 통계를 모으는 처리를 끕니다(속도 개선). Streamlit으로 사용 통계도 보내지 않습니다.
+gatherUsageStats = false
+
 [theme]
 base = "dark"
 showWidgetBorder = true

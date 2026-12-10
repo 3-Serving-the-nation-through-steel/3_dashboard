@@ -3,6 +3,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from chart_cache import show_chart
 from data_utils import VARIABLES, display_value
 from glossary import PROCESS_TERMS, VARIABLE_GUIDE, VARIABLE_GUIDE_EMPHASIS
 from mill_diagram import mill_diagram
@@ -49,7 +50,9 @@ def graph(case, variable, stand, normal_p95):
             st.write(example)
 
     band = normal_p95.get(variable)
-    st.altair_chart(deviation_chart(case, variable, stand, band), width="stretch")
+    chart_key = ("deviation", variable, stand, band, st.context.theme.type,
+                 tuple((s[variable]["val"], s[variable]["ref"], s[variable]["pct"]) for s in case["stands"]))
+    show_chart(chart_key, lambda: deviation_chart(case, variable, stand, band), width="stretch")
     band_text = f" 회색 띠는 정상 코일 95%가 들어오는 편차 범위(±{band:.1f}%)입니다." if band else ""
     st.caption("막대는 각 스탠드에서 관측값이 제품군 정상 참고값보다 몇 % 크거나(위) 작은지(아래) 보여 줍니다."
                + band_text)
