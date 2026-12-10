@@ -30,16 +30,11 @@
     --rw-disabled: #637788;
 }
 
-[data-testid="stElementContainer"]:has(> [data-testid="stHtml"] .rw-theme-picker),
-[data-testid="stHtml"]:has(.rw-theme-picker) {
-    display: contents;
-}
-
 .rw-theme-picker {
-    position: fixed;
-    z-index: 1000000;
-    top: .65rem;
-    right: 6.65rem;
+    position: relative;
+    z-index: 2;
+    width: max-content;
+    margin-inline-start: auto;
     color: var(--rw-ink);
     font-size: .82rem;
 }
