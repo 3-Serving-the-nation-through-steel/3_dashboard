@@ -7,6 +7,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from chart_cache import frame_key, show_chart
 from data_utils import CLASS_NAMES, VARIABLES, label_names
 from db_bridge import case_materials, nearby_observations
 from glossary import PROCESS_STAGES, VARIABLE_GUIDE
@@ -201,26 +202,29 @@ def _show_stand_chart(case, stand, variable, show_reference):
         references = [_units(variable, data[variable]["ref"])[0] for data in case["stands"]]
         chart_data["reference"] = references
         chart_data["reference_reading"] = [_reading(value, unit) for value in references]
-    chart = alt.Chart(chart_data).encode(
-        x=alt.X("stand:N", scale=alt.Scale(domain=positions), axis=alt.Axis(labelAngle=0), title=None),
-    )
-    axis = {"title": unit, "axis": alt.Axis(tickCount=5), "scale": alt.Scale(zero=True)}
-    selected = alt.datum.selected
-    bars = chart.mark_bar(size=26, cornerRadiusEnd=3).encode(
-        y=alt.Y("value:Q", **axis),
-        color=alt.condition(selected, alt.value("#2db6a4"), alt.value("#758c9c")),
-        stroke=alt.condition(selected, alt.value("#126e64"), alt.value("transparent")),
-        tooltip=[alt.Tooltip("stand:N", title="스탠드"), alt.Tooltip("reading:N", title=name)],
-    )
-    if show_reference:
-        markers = chart.mark_point(filled=True, fill="#ffffff", stroke="#455b68", size=82).encode(
-            y=alt.Y("reference:Q", **axis),
-            tooltip=[alt.Tooltip("stand:N", title="스탠드"),
-                     alt.Tooltip("reference_reading:N", title="정상 중앙값")],
+
+    def build():
+        chart = alt.Chart(chart_data).encode(
+            x=alt.X("stand:N", scale=alt.Scale(domain=positions), axis=alt.Axis(labelAngle=0), title=None),
         )
-        bars = bars + markers
-    st.altair_chart(bars.properties(height=160, description=f"다섯 스탠드의 {name} 관측값. S{stand} 위치가 강조됩니다."),
-                    width="stretch")
+        axis = {"title": unit, "axis": alt.Axis(tickCount=5), "scale": alt.Scale(zero=True)}
+        selected = alt.datum.selected
+        bars = chart.mark_bar(size=26, cornerRadiusEnd=3).encode(
+            y=alt.Y("value:Q", **axis),
+            color=alt.condition(selected, alt.value("#2db6a4"), alt.value("#758c9c")),
+            stroke=alt.condition(selected, alt.value("#126e64"), alt.value("transparent")),
+            tooltip=[alt.Tooltip("stand:N", title="스탠드"), alt.Tooltip("reading:N", title=name)],
+        )
+        if show_reference:
+            markers = chart.mark_point(filled=True, fill="#ffffff", stroke="#455b68", size=82).encode(
+                y=alt.Y("reference:Q", **axis),
+                tooltip=[alt.Tooltip("stand:N", title="스탠드"),
+                         alt.Tooltip("reference_reading:N", title="정상 중앙값")],
+            )
+            bars = bars + markers
+        return bars.properties(height=160, description=f"다섯 스탠드의 {name} 관측값. S{stand} 위치가 강조됩니다.")
+
+    show_chart(("stand", variable, stand, show_reference, frame_key(chart_data)), build, width="stretch")
 
 
 def _explore(case, local, show_coil, show_diagram, focus):
@@ -315,13 +319,16 @@ def _compare_ranges(case, stand):
         st.caption(f"비교 정상 코일 {normal['id']}")
     percent = pd.DataFrame(percent_rows)
     if not percent.empty:
-        view = alt.Chart(percent).encode(y=alt.Y("변수:N", title=None))
-        band = view.mark_bar(color="#55717d", size=13).encode(x=alt.X("하한:Q", title="정상 중앙값 대비 편차 (%)"), x2="상한:Q")
-        marker = view.mark_point(filled=True, size=95).encode(
-            x="편차:Q", color=alt.Color("범위:N", scale=alt.Scale(domain=["범위 안", "범위 밖"], range=["#188b7d", "#ce7034"])),
-            tooltip=["변수", alt.Tooltip("편차:Q", format=".2f"), "범위"],
-        )
-        st.altair_chart((band + marker).properties(height=172), width="stretch")
+        def build():
+            view = alt.Chart(percent).encode(y=alt.Y("변수:N", title=None))
+            band = view.mark_bar(color="#55717d", size=13).encode(x=alt.X("하한:Q", title="정상 중앙값 대비 편차 (%)"), x2="상한:Q")
+            marker = view.mark_point(filled=True, size=95).encode(
+                x="편차:Q", color=alt.Color("범위:N", scale=alt.Scale(domain=["범위 안", "범위 밖"], range=["#188b7d", "#ce7034"])),
+                tooltip=["변수", alt.Tooltip("편차:Q", format=".2f"), "범위"],
+            )
+            return (band + marker).properties(height=172)
+
+        show_chart(("ranges", frame_key(percent)), build, width="stretch")
 
 
 def _show_comparison_details(case, stand, variable, path):
