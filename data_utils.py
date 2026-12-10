@@ -20,28 +20,17 @@ ANOMALY_NAMES = {
     "WorkRoll": "작업 롤 이상",
 }
 
-def _load_bundled_cases():
-    dashboard = (BASE / "dashboard.html").read_text(encoding="utf-8")
-    declaration = re.search(r"^\s*const\s+D\s*=\s*(?=\{)", dashboard, re.MULTILINE)
-    if declaration is None:
-        raise ValueError("dashboard.html에서 교육용 예제 데이터를 찾지 못했습니다.")
-    embedded, _ = json.JSONDecoder().raw_decode(dashboard, declaration.end())
-    aggregate = embedded["agg"]
-    return {
-        "cases": embedded["cases"],
-        "threshold": aggregate["final"]["thr"],
-        "normal_p95": aggregate["normal_p95"],
-    }
+# data/cases.json이 없으면 저장소에 포함된 예제 데이터를 씁니다.
+# (예전에는 dashboard.html 안의 데이터를 읽었고, 같은 내용을 sample_data/cases.json으로 옮겼습니다.)
+SAMPLE_CASES = BASE / "sample_data" / "cases.json"
 
 
 def load_cases():
-    try:
-        with (BASE / "data" / "cases.json").open(encoding="utf-8") as f:
-            data = json.load(f)
-        source = "cases.json"
-    except FileNotFoundError:
-        data = _load_bundled_cases()
-        source = "내장 예제"
+    path, source = BASE / "data" / "cases.json", "cases.json"
+    if not path.exists():
+        path, source = SAMPLE_CASES, "예제 데이터"
+    with path.open(encoding="utf-8") as f:
+        data = json.load(f)
     data.setdefault("source", source)
     if not data.get("cases"):
         raise ValueError("학습 사례가 없습니다.")
