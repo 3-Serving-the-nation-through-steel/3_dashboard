@@ -38,8 +38,11 @@ def load_cases():
     try:
         with (BASE / "data" / "cases.json").open(encoding="utf-8") as f:
             data = json.load(f)
+        source = "cases.json"
     except FileNotFoundError:
         data = _load_bundled_cases()
+        source = "내장 예제"
+    data.setdefault("source", source)
     if not data.get("cases"):
         raise ValueError("학습 사례가 없습니다.")
     for case in data["cases"]:
@@ -51,6 +54,16 @@ def load_cases():
                     if field not in stand[variable]:
                         raise ValueError(f"{case['id']}: {variable}.{field} 누락")
     return data
+
+def source_label(data):
+    """데이터 파일과 사례 ID(D3-17034 → Dataset 3)로 출처 문구를 만듭니다."""
+    datasets = sorted({int(match[1]) for case in data["cases"]
+                       if (match := re.match(r"D(\d+)-", str(case["id"])))})
+    parts = [data.get("source", "사례 파일")]
+    if datasets:
+        parts.append("TCM Dataset " + ", ".join(map(str, datasets)))
+    return " · ".join(parts)
+
 
 def display_value(variable, value):
     return value * 100 if variable == "reduction" else value
