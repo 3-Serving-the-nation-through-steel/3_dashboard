@@ -641,8 +641,9 @@ def _retraining(attempt, change_page, *, final=False):
         _next_step()
 
 
-def show_assessment(cases, change_page, *, save_assessment=None):
-    st.title("학습 평가")
+def show_assessment(cases, change_page, *, save_assessment=None, title=True):
+    if title:
+        st.title("학습 평가")
     st.caption("A형 첫 평가 · 미달 시 복습 후 B형 재평가 · 교육 담당자가 서술 답안을 채점합니다.")
     attempts = st.session_state.setdefault("learning_attempts", {})
     if not RESERVED_CASE_IDS.issubset(cases):
