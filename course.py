@@ -1,0 +1,149 @@
+"""학습 메뉴, 메뉴 잠금 조건과 화면 사이에서 함께 쓰는 학습 데이터."""
+from dataclasses import dataclass, field
+
+import streamlit as st
+
+from course_quiz import complete as course_quiz_complete
+from learning import RESERVED_CASE_IDS
+from records_db import RecordsError
+from study_session import record_case_visit
+from study_tools import checkpoint
+
+# 메뉴 이름은 학습 기록(learn_page)에 저장되므로 바꾸면 이어하기 위치가 첫 화면으로 돌아갑니다.
+MENU_PREVIEW = "냉간압연 미리보기"
+MENU_PRE_QUIZ = "사전 문항"
+MENU_NORMAL = "정상 공정 이해"
+MENU_GLOSSARY = "공정 용어 사전"
+MENU_JOURNEY = "A~E 코일 학습"
+MENU_ANALYSIS = "이상 사례 분석"
+MENU_TRAINING = "대응 훈련"
+MENU_ASSESSMENT = "학습 평가"
+MENU_RESULTS = "학습 결과"
+
+
+def build_menus(has_pre_quiz, has_journey):
+    return [
+        MENU_PREVIEW,
+        *([MENU_PRE_QUIZ] if has_pre_quiz else []),
+        MENU_NORMAL,
+        MENU_GLOSSARY,
+        *([MENU_JOURNEY] if has_journey else []),
+        MENU_ANALYSIS,
+        MENU_TRAINING,
+        MENU_ASSESSMENT,
+        MENU_RESULTS,
+    ]
+
+
+def first_locked(menus, gates):
+    """메뉴는 순서대로 열립니다. 완료 조건을 처음 통과하지 못한 메뉴까지 열려 있습니다."""
+    return next((index for index, menu in enumerate(menus[:-1]) if not gates[menu]), len(menus) - 1)
+
+
+@dataclass
+class Course:
+    data: dict
+    records: object
+    local_study: object
+    sqlite_mode: bool
+    service_path: object
+    cases: dict = field(init=False)
+    journey_cases: dict = field(init=False)
+    practice_cases: dict = field(init=False)
+    analysis_cases: dict = field(init=False)
+    normals: dict = field(init=False)
+    pre_items: list = field(init=False)
+    post_items: list = field(init=False)
+    menus: list = field(init=False)
+
+    def __post_init__(self):
+        data = self.data
+        self.cases = {case["id"]: case for case in data["cases"]}
+        self.journey_cases = {case_id: self.cases[case_id] for case_id in data.get("journey_case_ids", ())}
+        # 스탠드별 연습에는 전체 참고값이 필요합니다. A~E는 관측값만 있는 사례도 씁니다.
+        self.practice_cases = {
+            case_id: case for case_id, case in self.cases.items()
+            if case_id not in RESERVED_CASE_IDS and case.get("module_id", 0) in (0, 1)
+            and case.get("has_full_baseline", True)
+            and (case.get("eval_scheme", "A") == "A" or case_id in self.journey_cases)
+        }
+        self.analysis_cases = {
+            case_id: case for case_id, case in self.practice_cases.items() if not case.get("hide_ai_first")
+        }
+        self.normals = {k: c for k, c in self.practice_cases.items() if not c["labels"] and not c["pred"]}
+        self.pre_items = [item for item in data.get("approved_quiz", ()) if item["quiz_kind"] == "사전"]
+        self.post_items = [item for item in data.get("approved_quiz", ()) if item["quiz_kind"] == "사후"]
+        self.menus = build_menus(bool(self.pre_items), self.journey_enabled)
+        self.course_responses = {}
+
+    @property
+    def journey_enabled(self):
+        return bool(self.journey_cases)
+
+    @property
+    def after_preview(self):
+        return MENU_PRE_QUIZ if self.pre_items else MENU_NORMAL
+
+    # ── 메뉴 잠금 ──
+    def gates(self):
+        """메뉴별 완료 조건. 마지막 메뉴(학습 결과)는 조건이 없습니다."""
+        state = st.session_state
+        checks = state.get("dashboard_checkpoints", {})
+        attempts = state.get("learning_attempts", {}).values()
+        return {
+            MENU_PREVIEW: checks.get("preview"),
+            MENU_PRE_QUIZ: (course_quiz_complete(self.pre_items, self.course_responses)
+                            or checks.get("normal") or checks.get("glossary")),
+            MENU_NORMAL: checks.get("normal") or not self.normals,
+            MENU_GLOSSARY: checks.get("glossary"),
+            # A~E 코일 학습은 선택 과정이라 용어 사전을 마치면 다음 메뉴도 함께 열립니다.
+            MENU_JOURNEY: checks.get("glossary"),
+            MENU_ANALYSIS: state.get("analysis_evidence") or not self.analysis_cases,
+            MENU_TRAINING: state.get("practice_judgments") or state.get("reports") or not self.practice_cases,
+            MENU_ASSESSMENT: (course_quiz_complete(self.post_items, self.course_responses)
+                              or state.get("db_course_complete")
+                              or any("report" in attempt for attempt in attempts)),
+        }
+
+    def unlocked_step(self):
+        return first_locked(self.menus, self.gates())
+
+    def change_page(self, menu):
+        allowed = menu in self.menus[:self.unlocked_step() + 1]
+        if allowed and (st.session_state.learn_page != menu or st.session_state.study_view_records):
+            st.session_state.learn_page = menu
+            st.session_state.study_view_records = False
+            st.session_state.scroll_to_page_top = True
+
+    def next_lesson(self, label, *, check=None, ready=True):
+        index = self.menus.index(label)
+        unlocked = self.unlocked_step()
+        title = f"다음 · {label}"
+        checks = st.session_state.get("dashboard_checkpoints", {})
+        if check and not checks.get(check) and index == unlocked + 1:
+            if st.button(title, type="primary", disabled=not ready):
+                def complete_checkpoint(explanation):
+                    st.session_state.setdefault("dashboard_checkpoints", {})[check] = True
+                    self.change_page(label)
+                    st.session_state.checkpoint_feedback = explanation
+
+                checkpoint(check, complete_checkpoint)
+            return
+        st.button(title, type="primary", disabled=index > unlocked, on_click=self.change_page, args=(label,))
+
+    # ── 기록 DB ──
+    def record_visit(self, case_id, *screens):
+        if self.local_study:
+            try:
+                record_case_visit(self.local_study, case_id, *screens)
+            except RecordsError:
+                st.warning("학습 위치를 기록하지 못했습니다. 기록 DB 연결을 확인해 주세요.")
+
+    def db_course_ready(self):
+        try:
+            return all(self.local_study.has_judgment(case["id"]) for case in self.cases.values()
+                       if case.get("hide_ai_first")
+                       and (case["id"] in self.practice_cases or case["id"] in self.journey_cases))
+        except RecordsError:
+            st.warning("기록 DB에서 예비 판단 제출 여부를 확인하지 못했습니다.")
+            return False

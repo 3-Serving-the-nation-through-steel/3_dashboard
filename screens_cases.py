@@ -1,0 +1,146 @@
+"""사례 화면: 이상 사례 분석, 대응 훈련."""
+from uuid import uuid4
+
+import streamlit as st
+
+from coil_views import graph, show_coil, stand_table
+from course import MENU_ASSESSMENT, MENU_TRAINING
+from data_utils import CLASS_NAMES, VARIABLES, focus_observation, label_names
+from glossary import VARIABLE_GUIDE
+from learning import (
+    show_analysis_example, show_analysis_question, show_judgment_practice, show_observation_numbers,
+)
+from mill_viewer import show_mill_viewer
+from study_session import remembered_selectbox, save_progress
+
+
+def show_analysis(course):
+    data, analysis_cases = course.data, course.analysis_cases
+    st.title("이상 사례 분석")
+    st.write("예시에서 숫자 읽는 법을 본 뒤, 새 코일에서 같은 방법으로 두 값을 비교해 보세요.")
+    show_analysis_example()
+    st.subheader("새 코일에서 두 값 비교하기")
+    if not analysis_cases:
+        st.info("정상 기준과 비교할 분석 사례가 없습니다.")
+        course.next_lesson(MENU_TRAINING)
+        return
+    with st.expander("제품군으로 사례 좁히기"):
+        products = sorted({item["prod"] for item in analysis_cases.values()})
+        product = remembered_selectbox("제품군 필터", ["전체", *products], key="analysis_product")
+    options = [key for key, item in analysis_cases.items() if product == "전체" or item["prod"] == product]
+    case = analysis_cases[remembered_selectbox("코일 사례", options, key="analysis_id")]
+    course.record_visit(case["id"], "A", "B")
+    focus_stand, focus_var, deviation = focus_observation(case, data["normal_p95"])
+    show_mill_viewer(case, focus_stand, focus_var)
+    show_analysis_question(case, focus_stand, focus_var, show_coil=show_coil)
+    evidence = st.session_state.analysis_evidence.get(case["id"])
+    if evidence is not None:
+        course.record_visit(case["id"], "C")
+        stand, observed_var, memo, follow_up = evidence
+        st.caption(f"저장한 위치 · S{stand} · {VARIABLES[observed_var][0]}")
+        st.markdown("**비교한 사실**")
+        st.text(memo)
+        st.markdown("**추가 확인 항목**")
+        st.text(follow_up)
+        st.subheader("AI 분류와 원본 라벨 비교")
+        prediction, label = st.columns(2)
+        with prediction:
+            threshold = case.get("threshold", data["threshold"])
+            precision = 3 if case.get("eval_scheme") == "B" else 4
+            # 원본 임계값은 화면에 한 번만 보이도록 도움말로 옮깁니다.
+            st.metric("AI 이상 점수", f"{case['p']:.3f}",
+                      help=f"저장된 예측의 판정 임계값은 {threshold:.6f}입니다.")
+            scheme = f" · 평가 {case['eval_scheme']}" if course.sqlite_mode else ""
+            st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 임계값 {threshold:.{precision}f}{scheme}")
+        with label:
+            st.metric("분류 결과 비교", CLASS_NAMES[case["kind"]])
+            st.write(f"합성 데이터 원본 라벨 · {label_names(case['labels'])}")
+        st.info(f"이 사례에서 먼저 살펴본 S{focus_stand} {VARIABLES[focus_var][0]}의 참고값 대비 편차는 "
+                f"{deviation:+.1f}%입니다. 원인을 판단하려면 관련 변수와 정상 비교 자료를 함께 확인합니다.")
+        st.caption("AI 점수는 **사전에 계산한 값**입니다.")
+    with st.expander("코일 정보, 다른 스탠드 수치와 그래프 보기"):
+        show_coil(case)
+        st.caption(f"유사 정상 코일 · {case['normal']['id']}" if case.get("normal") else "유사 정상 코일 미제공")
+        selected_stand = st.radio("스탠드", range(1, 6), index=focus_stand - 1, horizontal=True,
+                                  format_func=lambda x: f"Stand {x}", key=f"analysis_stand_{case['id']}")
+        variable = st.selectbox("비교 변수", list(VARIABLES), index=list(VARIABLES).index(focus_var),
+                                format_func=lambda x: VARIABLES[x][0], key=f"analysis_var_{case['id']}")
+        stand_table(case, selected_stand)
+        graph(case, variable, selected_stand, data["normal_p95"])
+    course.next_lesson(MENU_TRAINING)
+
+
+@st.dialog("신입사원 대응 가이드", width="large")
+def training_dialog(course, case_id):
+    case = course.cases[case_id]
+    focus_stand, focus_var, deviation = focus_observation(case, course.data["normal_p95"])
+    show_observation_numbers(case, focus_stand, focus_var)
+    st.caption(VARIABLE_GUIDE[focus_var][0])
+    st.info(f"제품군 정상 참고값 대비 {deviation:+.1f}% (고장 원인 확정 아님)")
+    st.markdown("**01. 소재 조건과 관측 위치 파악**")
+    st.write(f"입측 {case['entry']['thickness']} mm · 출측 {case['exit']['thickness']} mm")
+    st.markdown("**02. 정상 참고값과 비교**")
+    st.write("다른 공정 변수도 확인해 관측 근거를 모아 보세요.")
+    with st.form(f"training_form_{case_id}"):
+        check1 = st.checkbox("소재 조건과 스탠드를 확인했습니다.")
+        check2 = st.checkbox("관측값과 정상 참고값을 비교했습니다.")
+        check3 = st.checkbox("관련 변수도 확인하고 원인을 단정하지 않았습니다.")
+        st.markdown("**03. 판단 및 보고 연습**")
+        judgment = st.selectbox("추가 확인 요청", ["이상 의심 · 담당자 확인 필요", "운전 조건 재확인 필요", "판단 보류"])
+        memo = st.text_area("관측 근거 및 요청 내용",
+                            placeholder="S__에서 __을 확인했습니다. 관측 __, 정상 참고 __입니다. 담당자에게 __ 확인을 요청합니다.")
+        submit = st.form_submit_button("교육용 기록 저장", type="primary")
+    if submit:
+        if not (check1 and check2 and check3 and memo.strip()):
+            st.error("세 가지 확인 항목과 보고 근거를 모두 작성해 주세요.")
+        else:
+            st.session_state.reports[case_id] = {
+                "judgment": judgment, "memo": memo.strip(), "reviewed": False, "submission_id": uuid4().hex,
+            }
+            if save_progress(course.records):
+                st.rerun()
+    st.caption("실제 담당자에게 전송되지 않습니다. 임의 조작이나 재가동 판단은 하지 않습니다.")
+
+
+def show_db_materials(course):
+    materials = course.data["materials"]
+    if not materials:
+        st.caption("DB 교육 콘텐츠는 검토 통과 후 공개됩니다.")
+        return
+    if not course.db_course_ready():
+        st.info("판단 연습을 제출하면 검토된 교육 자료가 열립니다. 전동기 자료에는 이 사례의 해설이 들어 있습니다.")
+        return
+    st.subheader("검토된 교육 자료")
+    for item in materials:
+        with st.expander(f"{item['content_id']} · {item['title']}"):
+            st.caption(f"v{item['version']} · 팀 내부 교육 검토 통과 · 현장 승인 {item['site_approval']}")
+            st.markdown(item["body_md"])
+            if item["source_ref"]:
+                st.caption(f"자료에 기록된 출처 · {item['source_ref']}")
+
+
+def show_training(course):
+    cases, analysis_cases, local_study = course.cases, course.analysis_cases, course.local_study
+    st.title("신입사원 대응 훈련")
+    show_judgment_practice(
+        course.practice_cases, picks=course.data.get("guided_cases"),
+        save_judgment=local_study.save_judgment if local_study else None,
+    )
+    if local_study:
+        show_db_materials(course)
+    course.next_lesson(MENU_ASSESSMENT)
+    if not analysis_cases:
+        return
+    with st.expander("다른 코일로 관측 보고 연습"):
+        case_id = remembered_selectbox("훈련할 코일", list(analysis_cases), key="training_id")
+        if st.button("단계별 대응 가이드 열기"):
+            training_dialog(course, case_id)
+        if case_id in st.session_state.reports:
+            report = st.session_state.reports[case_id]
+            st.success("교육용 인계 기록이 작성되었습니다.")
+            st.write("AI 예측:", "이상" if cases[case_id]["pred"] else "정상")
+            st.write("원본 정답:", label_names(cases[case_id]["labels"]))
+            st.write("작성한 판단:", report["judgment"])
+            st.text(report["memo"])
+            st.download_button("인계 기록 다운로드", f"{case_id}\n{report['judgment']}\n{report['memo']}",
+                               file_name="training_report.txt")

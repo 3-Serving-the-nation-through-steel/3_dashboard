@@ -20,28 +20,42 @@
 
 3. 터미널에 표시되는 `Local URL`을 브라우저에서 엽니다.
 
-`data/service.db`가 있으면 해당 기준 DB를 사용합니다. 이 브랜치의 v0.2.3으로 로컬 시험을 하려면 **팀 시험 배포** 절의 `[service_preview]` 설정을 `.streamlit/secrets.toml`에 추가합니다. 기준 DB 없이 실행할 때는 `data/cases.json` 또는 저장소의 `dashboard.html` 예제를 사용합니다.
+`data/service.db`가 있으면 해당 기준 DB를 사용합니다. 이 브랜치의 v0.2.3으로 로컬 시험을 하려면 **팀 시험 배포** 절의 `[service_preview]` 설정을 `.streamlit/secrets.toml`에 추가합니다. 기준 DB 없이 실행할 때는 `data/cases.json`을, 이 파일도 없으면 저장소의 `sample_data/cases.json` 예제를 사용합니다.
 
 화면 오른쪽 위 **테마 선택**에서 밝게 또는 어둡게를 고를 수 있습니다. 처음 열면 어두운 테마가 적용됩니다.
 
 | 오류 | 확인할 항목 |
 | --- | --- |
 | `No module named streamlit` | 앱을 실행할 때와 같은 Python 환경에서 `python -m pip install -r requirements.txt`를 실행했는지 확인합니다. |
-| `데이터 파일을 확인하세요` | 기본 예제를 쓰는 경우 `dashboard.html`이 `app.py` 옆에 있는지 확인합니다. 별도 사례 파일을 넣었다면 `data/cases.json`의 경로와 파일 형식을 확인합니다. |
+| `데이터 파일을 확인하세요` | 기본 예제를 쓰는 경우 `sample_data/cases.json`이 있는지 확인합니다. 별도 사례 파일을 넣었다면 `data/cases.json`의 경로와 파일 형식을 확인합니다. |
 
 ## 주요 파일
 
 | 경로 | 역할 |
 | --- | --- |
-| `app.py` | Streamlit 실행과 화면 이동 |
+| `app.py` | 앱 시작, 사이드바 메뉴와 화면 연결 |
+| `course.py` | 메뉴 이름, 메뉴별 완료(잠금) 조건, 화면 이동 |
+| `screens_learning.py`, `screens_cases.py`, `screens_assessment.py` | 화면별 코드: 미리보기~용어 사전·A~E / 이상 사례·대응 훈련 / 학습 평가·결과 |
+| `coil_views.py` | 코일 수치, 스탠드 표, 편차 그래프 |
 | `data_utils.py` | 사례 데이터 로딩과 비교 계산 |
-| `dashboard.html` | 기본 실행에 사용하는 교육용 사례와 기존 HTML 대시보드 |
+| `sample_data/cases.json` | 기준 DB 없이 실행할 때 쓰는 교육용 예제 사례 |
+| `dashboard.html`, `preview.py` | 기존 HTML 대시보드 (보관용) |
+| `tests/` | 자동 테스트 (`python -m pytest`) |
 | `glossary.py`, `mill_diagram.py` | 공정 용어와 압연기 시각화 |
 | `learning.py`, `process_lab.py`, `study_tools.py` | 학습 활동, 공정 탐색과 질문 도우미 |
 | `theme.css`, `.streamlit/config.toml` | 화면 스타일과 Streamlit 설정 |
 | `theme_picker.html` | 밝게·어둡게 테마 전환 메뉴 |
 | `case_journey.py`, `db_bridge.py` | A~E 코일 학습과 SQLite 연동 |
 | `requirements.txt` | 설치에 필요한 Python 패키지 목록 |
+
+## 테스트
+
+```shell
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
+
+테스트는 임시 SQLite 기록 DB를 쓰고 `.streamlit/secrets.toml`을 읽지 않으므로 외부 DB에 기록을 남기지 않습니다. 3D 설비와 공정 그림 컴포넌트는 테스트에서 빈 화면으로 바뀝니다. 화면을 고친 뒤에는 테스트와 함께 실제 앱에서도 확인합니다.
 
 ## 기준 데이터와 학습 기록
 
@@ -66,7 +80,18 @@ all_learners = true
 
 첫 화면의 **교육 담당자** 탭에서 발급받은 코드를 입력하면 **교육 현황**, **학습자 기록**, **제출물 검토**가 열립니다. 담당자가 저장한 인계 보고 피드백과 A·B형 평가 채점 결과는 학습자가 자기 코드로 **내 학습 기록**을 열어 확인합니다.
 
-발표용 로컬 계정에 `show_code_on_login = true`를 추가하면 담당자 코드 입력칸 아래에 코드를 표시합니다.
+발표용 로컬 계정에 `show_code_on_login = true`를 추가하면 담당자 코드 입력칸 아래에 코드를 표시합니다. 이 설정은 로컬 시연에서만 쓰고 Cloud Secrets에는 넣지 않습니다.
+
+### 시연용 신입사원 로그인
+
+`ROLL_WATCH_REQUIRE_LOGIN=1`로 실행하면 학습 화면 앞에 로그인 화면을 표시합니다. 계정은 Secrets에 지정합니다. 계정이 없으면 로그인 화면에 설정 안내가 표시됩니다.
+
+```toml
+[demo_login]
+username = "trainee"
+password = "" # 시연용 비밀번호
+show_on_login = true # 로그인 화면에 계정을 표시할 때만
+```
 
 ## 팀 시험 배포
 
