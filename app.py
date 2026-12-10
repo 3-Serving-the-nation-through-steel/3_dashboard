@@ -5,6 +5,7 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
@@ -24,7 +25,7 @@ if not hasattr(process_lab, "MODULES"):
     reload(process_lab)
 
 from data_utils import (
-    load_cases, display_value, normal_progress, label_names, focus_observation,
+    load_cases, display_value, normal_progress, label_names, focus_observation, source_label,
     VARIABLES, CLASS_NAMES,
 )
 from glossary import PROCESS_TERMS, VARIABLE_GUIDE, VARIABLE_GUIDE_EMPHASIS
@@ -231,20 +232,76 @@ def graph(case, variable, stand=None):
         with st.expander("쉬운 예시로 읽기"):
             st.write(example)
 
-    # X축은 시간축이 아닌 스탠드 위치입니다.
-    reference = "제품군 정상 참고값"
+    st.altair_chart(deviation_chart(case, variable, stand), width="stretch")
+    band = data["normal_p95"].get(variable)
+    band_text = f" 회색 띠는 정상 코일 95%가 들어오는 편차 범위(±{band:.1f}%)입니다." if band else ""
+    st.caption("막대는 각 스탠드에서 관측값이 제품군 정상 참고값보다 몇 % 크거나(위) 작은지(아래) 보여 줍니다."
+               + band_text)
+    suffix = f" ({unit})" if unit != "단위 미기재" else ""
     values = pd.DataFrame({
         "스탠드": [f"S{i}" for i in range(1, 6)],
-        "관측값": [display_value(variable, s[variable]["val"]) for s in case["stands"]],
-        reference: [display_value(variable, s[variable]["ref"]) for s in case["stands"]],
+        f"관측값{suffix}": [display_value(variable, s[variable]["val"]) for s in case["stands"]],
+        f"제품군 정상 참고값{suffix}": [display_value(variable, s[variable]["ref"]) for s in case["stands"]],
+        "참고값 대비": [deviation_pct(s[variable]["pct"]) for s in case["stands"]],
     })
-    st.bar_chart(
-        values, x="스탠드", y=["관측값", reference], stack=False,
-        x_label="스탠드 위치", y_label=f"{name} ({unit})",
-    )
-    st.caption("가로축은 스탠드 위치입니다. 각 위치에서 관측값과 같은 제품군의 정상 참고값을 비교해 보세요.")
-    with st.expander("그래프 수치 표 보기"):
-        st.dataframe(values, hide_index=True, width="stretch")
+    st.dataframe(values, hide_index=True, width="stretch", column_config={
+        f"관측값{suffix}": st.column_config.NumberColumn(format="localized"),
+        f"제품군 정상 참고값{suffix}": st.column_config.NumberColumn(format="localized"),
+        "참고값 대비": st.column_config.NumberColumn(format="%+.1f%%"),
+    })
+
+
+def deviation_pct(value):
+    """표시 정밀도(소수 첫째 자리)로 맞추고 -0.0을 0.0으로 바꿉니다."""
+    return round(value, 1) + 0.0
+
+
+def deviation_chart(case, variable, stand=None):
+    """스탠드별 '정상 참고값 대비 편차(%)' 막대. 값의 크기가 커도 차이가 보이도록 편차를 그립니다."""
+    title = "참고값 대비 편차 (%)"
+    values = pd.DataFrame({
+        "스탠드": [f"S{i}" for i in range(1, 6)],
+        "편차": [deviation_pct(s[variable]["pct"]) for s in case["stands"]],
+        "관측값": [display_value(variable, s[variable]["val"]) for s in case["stands"]],
+        "참고값": [display_value(variable, s[variable]["ref"]) for s in case["stands"]],
+    })
+    # 글자는 막대 색이 아닌 본문 색으로 씁니다(.streamlit/config.toml의 textColor).
+    text_color = "#17283b" if st.context.theme.type == "light" else "#eff4f7"
+    band = data["normal_p95"].get(variable)
+    # 0을 가운데 두고 위아래를 같은 폭으로 맞춰 증감 방향을 바로 비교하게 합니다.
+    limit = max([*values["편차"].abs(), band or 0, 1]) * 1.25
+    y_scale = alt.Scale(domain=[-limit, limit], nice=False)
+    x = alt.X("스탠드:N", title="스탠드 위치", axis=alt.Axis(labelAngle=0))
+    selected = f"S{stand}" if stand else None
+
+    layers = []
+    if band:
+        layers.append(alt.Chart(pd.DataFrame({"하한": [-band], "상한": [band]})).mark_rect(
+            color="gray", opacity=0.15,
+        ).encode(y=alt.Y("하한:Q", scale=y_scale, title=title), y2="상한:Q"))
+    layers.append(alt.Chart(pd.DataFrame({"기준": [0]})).mark_rule(color="gray", strokeWidth=1).encode(
+        y=alt.Y("기준:Q", scale=y_scale, title=title),
+    ))
+    base = alt.Chart(values).encode(x=x)
+    layers.append(base.mark_bar(size=28, cornerRadiusEnd=4).encode(
+        y=alt.Y("편차:Q", scale=y_scale, title=title),
+        opacity=(alt.condition(alt.datum["스탠드"] == selected, alt.value(1.0), alt.value(0.45))
+                 if selected else alt.value(1.0)),
+        tooltip=[
+            alt.Tooltip("스탠드:N"),
+            alt.Tooltip("편차:Q", title="참고값 대비 (%)", format="+.1f"),
+            alt.Tooltip("관측값:Q", format=",.2f"),
+            alt.Tooltip("참고값:Q", title="정상 참고값", format=",.2f"),
+        ],
+    ))
+    # 막대가 거의 0이어도 값을 읽을 수 있게 막대 끝에 편차를 적습니다.
+    for keep, offset in (("datum['편차'] >= 0", -8), ("datum['편차'] < 0", 12)):
+        layers.append(base.transform_filter(keep).mark_text(dy=offset, fontSize=12, color=text_color).encode(
+            y=alt.Y("편차:Q", scale=y_scale, title=title),
+            text=alt.Text("편차:Q", format="+.1f"),
+        ))
+    return alt.layer(*layers).properties(height=260)
+
 
 def stand_table(case, stand):
     sample = case["stands"][stand - 1]
@@ -431,7 +488,7 @@ if st.session_state.pop("scroll_to_page_top", False):
 if sqlite_mode:
     st.caption("service.db · 합성 데이터 · 사후 분류 · 교육용")
 else:
-    st.caption(f"TCM Dataset 3 · 합성 사례 {len(cases)}건 · 사후 분류 · 교육용")
+    st.caption(f"{source_label(data)} · 합성 사례 {len(cases)}건 · 사후 분류 · 교육용")
 st.sidebar.caption(f"학습 기록 저장 · {records.backend_label}")
 if any(case["candidate_status"] == "후보" for case in journey_cases.values()):
     st.sidebar.caption("시험 모드 · 후보 사례 포함")
@@ -604,12 +661,13 @@ def show_learning_page():
             st.subheader("AI 분류와 원본 라벨 비교")
             prediction, label = st.columns(2)
             with prediction:
-                st.metric("AI 이상 점수", f"{case['p']:.3f}")
                 threshold = case.get("threshold", data["threshold"])
                 precision = 3 if case.get("eval_scheme") == "B" else 4
-                st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 임계값 {threshold:.{precision}f}")
-                if sqlite_mode:
-                    st.caption(f"평가 {case['eval_scheme']} · 원본 임계값 {threshold:.6f}")
+                # 원본 임계값은 화면에 한 번만 보이도록 도움말로 옮깁니다.
+                st.metric("AI 이상 점수", f"{case['p']:.3f}",
+                          help=f"저장된 예측의 판정 임계값은 {threshold:.6f}입니다.")
+                scheme = f" · 평가 {case['eval_scheme']}" if sqlite_mode else ""
+                st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 임계값 {threshold:.{precision}f}{scheme}")
             with label:
                 st.metric("분류 결과 비교", CLASS_NAMES[case["kind"]])
                 st.write(f"합성 데이터 원본 라벨 · {label_names(case['labels'])}")
