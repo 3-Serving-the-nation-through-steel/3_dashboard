@@ -309,7 +309,6 @@ st.sidebar.title("ROLL WATCH")
 st.sidebar.caption("신입사원")
 journey_page = "A~E 코일 학습"
 pre_page = "사전 문항"
-post_tab_label = "사후 문항"
 after_preview = pre_page if pre_items else "정상 공정 이해"
 menus = [
     "냉간압연 미리보기",
@@ -383,12 +382,18 @@ def next_lesson(label, *, check=None, ready=True):
 
 
 # 메뉴 그룹의 이름은 테마에서 다른 사이드바 버튼과 구분하는 데 쓰입니다.
+# 열린 마지막 메뉴가 지금 진행 중인 단계입니다.
+st.sidebar.progress(
+    (last_unlocked + 1) / len(menus),
+    text=f"진행 {last_unlocked + 1}/{len(menus)}단계 · {menus[last_unlocked]}",
+)
 st.sidebar.caption("각 단계의 확인 활동을 마치면 다음 메뉴가 열립니다.")
+# 메뉴는 순서대로 열리므로 잠긴 메뉴를 막는 단계는 마지막으로 열린 메뉴입니다.
+blocking_menu = menus[last_unlocked] if last_unlocked < len(menus) else None
+lock_hint = f"‘{blocking_menu}’의 확인 활동을 먼저 마쳐 주세요." if blocking_menu else None
 with st.sidebar.container(key="learning_navigation", gap=None):
     for index, menu in enumerate(menus):
         locked = index > last_unlocked
-        lock_hint = ("‘정상 공정 이해’의 확인 문항을 먼저 풀어 주세요." if menu == journey_page
-                     else "앞 단계의 확인 활동을 먼저 마쳐 주세요.")
         st.button(
             menu,
             key=f"menu_{menu}",
@@ -452,6 +457,59 @@ def show_normal_checklist(progress):
         '</div><ul aria-label="정상 기준 비교 항목">' + "".join(variables) + '</ul>'
         f'<p>{summary}</p></section>'
     )
+
+
+ASSESSMENT_STEP_KEY = "assessment_step"
+
+
+def show_assessment_flow():
+    """사후 문항 → 사례 문항 → 종합 평가를 한 흐름으로 보여 줍니다."""
+    st.title("학습 평가")
+    case_items = [item for item in data["approved_quiz"] if item["quiz_kind"] == "사례"]
+    try:
+        saved_answers = local_study.quiz_answers() if case_items else {}
+    except RecordsError:
+        saved_answers = {}
+        st.warning("기록 DB에서 사례 문항 답안을 읽지 못했습니다.")
+    attempts = st.session_state.get("learning_attempts", {})
+    steps = {}
+    if post_items:
+        steps["사후 문항"] = course_quiz_complete(post_items, course_responses)
+    if case_items:
+        steps["사례 문항"] = all(item["quiz_id"] in saved_answers for item in case_items)
+    steps["종합 평가 (A·B형)"] = any("report" in attempt for attempt in attempts.values())
+    names = list(steps)
+
+    # 처음 열면 아직 끝나지 않은 첫 단계를 보여 줍니다.
+    if st.session_state.get(ASSESSMENT_STEP_KEY) not in names:
+        st.session_state[ASSESSMENT_STEP_KEY] = next((name for name in names if not steps[name]), names[-1])
+    done = sum(steps.values())
+    st.progress(done / len(names), text=f"평가 {done}/{len(names)}단계 완료 · 순서대로 진행해 주세요")
+    current = st.segmented_control(
+        "평가 단계", names, key=ASSESSMENT_STEP_KEY, label_visibility="collapsed",
+        format_func=lambda name: f"{names.index(name) + 1}. {name}{' ✓' if steps[name] else ''}",
+    ) or names[0]
+
+    if current == "사후 문항":
+        show_course_quiz("사후", post_items, course_responses, records, pre_items=pre_items)
+    elif current == "사례 문항":
+        st.subheader("사례 문항")
+        st.caption("대응 훈련에서 살펴본 사례와 검토된 교육 자료를 바탕으로 답합니다.")
+        st.button("검토된 교육 자료 다시 보기", on_click=change_page, args=("대응 훈련",))
+        if not db_course_ready():
+            st.info("대응 훈련에서 예비 판단을 저장하면 사례 문항이 열립니다.")
+        else:
+            show_db_quiz("사례")
+    else:
+        show_assessment(cases, change_page, save_assessment=local_study.save_assessment, title=False)
+
+    index = names.index(current)
+    if steps[current] and index + 1 < len(names):
+        def go_next():
+            st.session_state[ASSESSMENT_STEP_KEY] = names[index + 1]
+            st.session_state.scroll_to_page_top = True
+
+        st.button(f"다음 평가 · {names[index + 1]}", type="primary", on_click=go_next)
 
 
 def show_learning_page():
@@ -627,20 +685,7 @@ def show_learning_page():
     elif page == "학습 평가":
         refresh_assessments(records)
         if local_study and data["approved_quiz"]:
-            tabs = [*([post_tab_label] if post_items else []), "DB 검토 문항", "ROLL WATCH A·B형 평가"]
-            sections = dict(zip(tabs, st.tabs(tabs), strict=True))
-            if post_items:
-                with sections[post_tab_label]:
-                    show_course_quiz("사후", post_items, course_responses, records, pre_items=pre_items)
-            with sections["DB 검토 문항"]:
-                st.subheader("중간발표용 DB 문항")
-                st.button("검토된 교육 자료 다시 보기", on_click=change_page, args=("대응 훈련",))
-                if not db_course_ready():
-                    st.info("대응 훈련에서 예비 판단을 저장하면 사례 문항이 열립니다.")
-                else:
-                    show_db_quiz("사례")
-            with sections["ROLL WATCH A·B형 평가"]:
-                show_assessment(cases, change_page, save_assessment=local_study.save_assessment)
+            show_assessment_flow()
         else:
             show_assessment(cases, change_page, save_assessment=records.save_assessment)
         next_lesson("학습 결과")
