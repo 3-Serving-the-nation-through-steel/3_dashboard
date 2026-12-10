@@ -6,6 +6,9 @@ import streamlit as st
 
 from learning import show_assessment_review, show_assessment_submission
 from records_db import RecordsError, report_submission_id
+from app_logging import get_logger
+
+logger = get_logger("trainer_dashboard")
 
 
 MENU = ("교육 현황", "학습자 기록", "제출물 검토")
@@ -197,4 +200,5 @@ def show_trainer_dashboard(store, trainer):
         else:
             _review(store, roster, groups, submissions)
     except RecordsError:
+        logger.exception("교육 담당자 화면 처리 실패 · 화면=%s", page)
         st.error("교육 기록을 처리하지 못했어요. 기록 DB 연결과 스키마를 확인해 주세요.")

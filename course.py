@@ -8,6 +8,9 @@ from learning import RESERVED_CASE_IDS
 from records_db import RecordsError
 from study_session import record_case_visit
 from study_tools import checkpoint
+from app_logging import get_logger
+
+logger = get_logger("course")
 
 # 메뉴 이름은 학습 기록(learn_page)에 저장되므로 바꾸면 이어하기 위치가 첫 화면으로 돌아갑니다.
 MENU_PREVIEW = "냉간압연 미리보기"
@@ -137,6 +140,7 @@ class Course:
             try:
                 record_case_visit(self.local_study, case_id, *screens)
             except RecordsError:
+                logger.exception("학습 위치 기록 실패 · case=%s screens=%s", case_id, ",".join(screens))
                 st.warning("학습 위치를 기록하지 못했습니다. 기록 DB 연결을 확인해 주세요.")
 
     def db_course_ready(self):
@@ -145,5 +149,6 @@ class Course:
                        if case.get("hide_ai_first")
                        and (case["id"] in self.practice_cases or case["id"] in self.journey_cases))
         except RecordsError:
+            logger.exception("예비 판단 제출 여부 조회 실패")
             st.warning("기록 DB에서 예비 판단 제출 여부를 확인하지 못했습니다.")
             return False

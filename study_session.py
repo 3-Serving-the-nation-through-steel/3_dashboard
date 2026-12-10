@@ -7,6 +7,9 @@ import streamlit as st
 
 from records_db import ACCESS_CODE_PATTERN, LEGACY_ACCESS_CODE_PATTERN, RecordsError
 from trainer_access import show_trainer_login
+from app_logging import get_logger
+
+logger = get_logger("study_session")
 
 
 PROGRESS_KEYS = {
@@ -77,6 +80,7 @@ def refresh_assessments(records):
     try:
         _merge_assessments(st.session_state, records.assessments())
     except RecordsError:
+        logger.exception("교육 담당자 평가 조회 실패")
         st.warning("최근 교육 담당자 평가를 불러오지 못했습니다.")
 
 
@@ -84,6 +88,7 @@ def _open(records, *, view_records=False):
     try:
         _restore(records, view_records=view_records)
     except (RecordsError, ValueError, AttributeError):
+        logger.exception("학습 기록 복원 실패 · 기록 보기=%s", view_records)
         st.error("학습 기록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.")
 
 
@@ -98,6 +103,7 @@ def _open_code(store, raw_code, *, view_records=False):
     try:
         records = store.for_access_code(code)
     except RecordsError:
+        logger.exception("학습 코드 조회 실패")
         st.error("학습 코드를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.")
         return
     if records is None:
@@ -135,6 +141,7 @@ def _show_learner_entry(store):
             try:
                 issued = store.for_session(issued).access_code()
             except RecordsError:
+                logger.exception("발급된 학습 코드 재조회 실패")
                 st.error("기존 코드를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.")
                 return
             st.session_state.study_issued_code = issued
@@ -154,6 +161,7 @@ def _show_learner_entry(store):
             try:
                 st.session_state.study_issued_code = store.issue_session(nickname).access_code()
             except RecordsError:
+                logger.exception("학습 코드 발급 실패")
                 st.error("코드를 발급하지 못했어요. 기록 DB가 연결되어 있는지 확인해 주세요.")
             else:
                 st.rerun()
@@ -169,6 +177,7 @@ def require_study(store, accounts):
         try:
             st.session_state.study_access_code = records.access_code()
         except RecordsError:
+            logger.exception("세션의 학습 코드 조회 실패 (스키마 확인 필요)")
             st.error("학습 코드를 불러오지 못했어요. 기록 DB에 최신 스키마를 적용해 주세요.")
             st.stop()
     if st.session_state.get("study_progress_conflict"):
@@ -211,6 +220,7 @@ def save_progress(records):
                 progress.saved = (payload, revision)
                 return True
     except RecordsError:
+        logger.exception("학습 위치 저장 실패 · 화면=%s", st.session_state.get("learn_page"))
         st.warning("현재 학습 위치를 저장하지 못했어요. 잠시 뒤 같은 화면에서 다시 시도해 주세요.")
         return False
     st.session_state.study_progress_conflict = True

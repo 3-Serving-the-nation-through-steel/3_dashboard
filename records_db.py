@@ -20,6 +20,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
+from app_logging import describe_db_error, get_logger
+
+logger = get_logger("records_db")
 
 
 ACCESS_CODE_PATTERN = re.compile(r"[A-Z][0-9]{6}")
@@ -99,9 +102,11 @@ def open_study(path, session_key=None, *, seed_path=None):
         external = "records" in st.secrets.get("connections", {})
     except StreamlitSecretNotFoundError as exc:
         if exc.__cause__:
+            logger.error("Secrets 파일을 읽지 못했습니다 · %s", type(exc.__cause__).__name__)
             raise RecordsError("Secrets의 기록 DB 설정을 확인해 주세요.") from None
         external = False
-    except (TypeError, ValueError, AttributeError):
+    except (TypeError, ValueError, AttributeError) as exc:
+        logger.error("Secrets의 connections 설정 형식이 올바르지 않습니다 · %s", type(exc).__name__)
         raise RecordsError("Secrets의 기록 DB 설정을 확인해 주세요.") from None
 
     try:
@@ -112,7 +117,9 @@ def open_study(path, session_key=None, *, seed_path=None):
             return StudyRecords(lambda: connection.session, session_key, "외부 PostgreSQL")
         engine = local_engine(path, seed_path, schema=LOCAL_SCHEMA.read_text(encoding="utf-8"))
         return StudyRecords(lambda: Session(engine), session_key, "로컬 SQLite")
-    except (SQLAlchemyError, sqlite3.Error, OSError, ImportError, TypeError, ValueError):
+    except (SQLAlchemyError, sqlite3.Error, OSError, ImportError, TypeError, ValueError) as exc:
+        logger.error("기록 DB에 연결하지 못했습니다 (%s) · %s",
+                     "외부 PostgreSQL" if external else "로컬 SQLite", describe_db_error(exc))
         raise RecordsError("학습 기록 DB 설정을 확인해 주세요.") from None
 
 
@@ -130,7 +137,9 @@ class StudyRecords:
         try:
             with self.session_factory() as session, session.begin():
                 yield session
-        except SQLAlchemyError:
+        except SQLAlchemyError as exc:
+            # 원래 오류는 RecordsError에서 지우므로(SQL 값이 화면·로그에 나가지 않게) 원인을 여기서 남깁니다.
+            logger.error("기록 DB 처리 실패 (%s) · %s", self.backend_label, describe_db_error(exc))
             raise RecordsError("학습 기록 DB를 읽거나 저장하지 못했습니다.") from None
 
     def issue_session(self, alias="ROLL WATCH 학습자", group_name=None):

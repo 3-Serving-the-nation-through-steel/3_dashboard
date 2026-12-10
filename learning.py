@@ -9,6 +9,9 @@ import streamlit as st
 from data_utils import CLASS_NAMES, VARIABLES, display_value, label_names
 from records_db import RecordsError
 from study_session import remembered_selectbox
+from app_logging import get_logger
+
+logger = get_logger("learning")
 
 
 PRACTICE_CASES = {
@@ -363,6 +366,7 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None):
                 try:
                     save_judgment(case_id, judgment == "이상이 의심됨")
                 except RecordsError:
+                    logger.exception("예비 판단 저장 실패 · case=%s", case_id)
                     st.error("예비 판단을 기록 DB에 저장하지 못했습니다. 저장 후 결과를 확인할 수 있습니다.")
                     return
                 report = f"예비 판단 · {judgment}\n{report}"
@@ -551,6 +555,7 @@ def _second_section(form, attempt, ai_case, stand, variable, save_assessment):
             try:
                 save_assessment(form, {**attempt, **submission})
             except RecordsError:
+                logger.exception("ROLL WATCH %s형 평가 저장 실패", form)
                 st.error("평가를 기록 DB에 저장하지 못했습니다. 연결을 확인한 뒤 다시 제출해 주세요.")
                 return
         attempt.update(submission)

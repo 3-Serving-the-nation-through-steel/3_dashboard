@@ -9,6 +9,9 @@ import streamlit as st
 
 from records_db import RecordsError
 from study_session import save_progress
+from app_logging import get_logger
+
+logger = get_logger("course_quiz")
 
 
 _HIGHLIGHTS = re.compile(r"(Stand\s+[1-5]\b)|(?<![\w.])[+\-−]?\d+(?:\.\d+)?(?:%|배|\s?mm)?")
@@ -24,6 +27,7 @@ def load_course_responses(records):
     try:
         responses = records.course_quiz_responses()
     except RecordsError:
+        logger.exception("사전·사후 문항 응답 조회 실패")
         return None
     st.session_state._course_quiz_responses = (monotonic(), responses)
     return responses
@@ -83,6 +87,7 @@ def _confirm(kind, items, choices, records):
         try:
             records.save_quiz(items, choices)
         except RecordsError:
+            logger.exception("%s 문항 답안 저장 실패 · 문항 %d개", kind, len(items))
             st.error("답안을 저장하지 못했어요. 잠시 뒤 다시 제출해 주세요.")
         else:
             st.session_state.pop("_course_quiz_responses", None)
