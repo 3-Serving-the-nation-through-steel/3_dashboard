@@ -10,6 +10,7 @@ import streamlit as st
 
 from data_utils import VARIABLES
 from glossary import COMPARISON_TERMS, PROCESS_STAGES, PROCESS_TERMS, VARIABLE_GUIDE, VARIABLE_GUIDE_EMPHASIS
+from process_faq import match_faq
 from process_lab import ROUTE
 
 
@@ -262,6 +263,9 @@ def _request_ai_answer(question, history, api_key):
 
 
 def _answer_process_question(question, history, api_key):
+    faq = match_faq(question)
+    if faq:
+        return {"question": question, "answer": faq.answer, "source": "faq"}
     if api_key:
         try:
             answer = _request_ai_answer(question, history, api_key)
@@ -269,18 +273,22 @@ def _answer_process_question(question, history, api_key):
             answer = ""
         if answer:
             return {"question": question, "answer": answer, "source": "ai"}
+    source = "fallback" if api_key else "local"
+    nearest = match_faq(question, loose=True)
+    if nearest:
+        return {"question": question, "answer": f"**{nearest.question}**\n\n{nearest.answer}", "source": source}
     matches = _answer_terms(question)
     answer = "\n\n".join(f"**{title}**\n\n{definition}" for title, definition in matches)
     if not answer:
         answer = "관련 설명을 찾지 못했습니다. 산세, 스트립, 압하율, 장력처럼 공정 용어를 포함해 다시 질문해 보세요."
-    return {"question": question, "answer": answer, "source": "fallback" if api_key else "local"}
+    return {"question": question, "answer": answer, "source": source}
 
 
 def show_question_helper():
     with st.expander("공정 질문 도우미"):
         api_key = getenv("ROLL_WATCH_OPENAI_API_KEY", "").strip()
         if api_key:
-            st.caption("AI 답변 모드 · 질문과 최근 대화가 OpenAI API로 전송됩니다. 공정 학습 질문을 입력해 주세요.")
+            st.caption("AI 답변 모드 · 자주 묻는 질문은 학습 자료로 바로 답하고, 그 밖의 질문과 최근 대화는 OpenAI API로 전송됩니다.")
         else:
             st.caption("학습 자료 검색 모드 · API 키를 설정하면 AI 답변을 사용할 수 있습니다.")
         history = st.session_state.setdefault("process_questions", [])
@@ -300,7 +308,7 @@ def show_question_helper():
                         if turn["source"] == "fallback":
                             st.caption("AI에 연결하지 못해 내장 학습 자료에서 찾아봤습니다.")
                         st.markdown(turn["answer"])
-                        st.caption(
-                            "AI 답변 · ROLL WATCH 학습 자료 바탕" if turn["source"] == "ai"
-                            else "답변 근거 · ROLL WATCH 미리보기 및 공정 용어 사전"
-                        )
+                        st.caption({
+                            "ai": "AI 답변 · ROLL WATCH 학습 자료 바탕",
+                            "faq": "자주 묻는 질문 답변 · ROLL WATCH 학습 자료",
+                        }.get(turn["source"], "답변 근거 · ROLL WATCH 미리보기 및 공정 용어 사전"))

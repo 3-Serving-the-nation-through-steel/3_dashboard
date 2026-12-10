@@ -9,6 +9,7 @@ data/*
 *.sqlite3-*
 !data/service.db
 *.csv
+!process_faq.csv
 *.pkl
 *.parquet
 *.xlsx

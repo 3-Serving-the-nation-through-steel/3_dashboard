@@ -40,6 +40,7 @@
 | `data_utils.py` | 사례 데이터 로딩과 비교 계산 |
 | `sample_data/cases.json` | 기준 DB 없이 실행할 때 쓰는 교육용 예제 사례 |
 | `dashboard.html`, `preview.py` | 기존 HTML 대시보드 (보관용) |
+| `process_faq.py`, `process_faq.csv` | 공정 질문 도우미의 예상 질문 답변. 예상 질문에 맞는 질문은 이 답변으로 바로 답하고, 그 밖의 질문은 AI(키가 있을 때)로 넘깁니다. 답변은 CSV에서 고칩니다 |
 | `app_logging.py` | 로그 설정과 DB 오류 요약 |
 | `tests/` | 자동 테스트 (`python -m pytest`) |
 | `glossary.py`, `mill_diagram.py` | 공정 용어와 압연기 시각화 |
