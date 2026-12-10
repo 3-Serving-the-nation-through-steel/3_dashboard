@@ -40,6 +40,7 @@
 | `data_utils.py` | 사례 데이터 로딩과 비교 계산 |
 | `sample_data/cases.json` | 기준 DB 없이 실행할 때 쓰는 교육용 예제 사례 |
 | `dashboard.html`, `preview.py` | 기존 HTML 대시보드 (보관용) |
+| `app_logging.py` | 로그 설정과 DB 오류 요약 |
 | `tests/` | 자동 테스트 (`python -m pytest`) |
 | `glossary.py`, `mill_diagram.py` | 공정 용어와 압연기 시각화 |
 | `learning.py`, `process_lab.py`, `study_tools.py` | 학습 활동, 공정 탐색과 질문 도우미 |
@@ -56,6 +57,17 @@ python -m pytest
 ```
 
 테스트는 임시 SQLite 기록 DB를 쓰고 `.streamlit/secrets.toml`을 읽지 않으므로 외부 DB에 기록을 남기지 않습니다. 3D 설비와 공정 그림 컴포넌트는 테스트에서 빈 화면으로 바뀝니다. 화면을 고친 뒤에는 테스트와 함께 실제 앱에서도 확인합니다.
+
+## 로그
+
+앱은 기록 DB 오류를 로그로 남깁니다. 로컬에서는 앱을 실행한 터미널에, Streamlit Community Cloud에서는 **Manage app**의 로그에 표시됩니다. 학습자에게 "저장하지 못했습니다" 같은 안내가 보이면 같은 시각의 로그에서 원인(오류 종류, DB 오류 코드, 연결 오류 메시지)을 확인합니다.
+
+```text
+2026-12-10 16:40:01 ERROR [roll_watch.records_db] 기록 DB 처리 실패 (외부 PostgreSQL) · OperationalError · OperationalError · connection to server ... failed
+2026-12-10 16:40:01 ERROR [roll_watch.study_session] 학습 위치 저장 실패 · 화면=학습 평가
+```
+
+로그에는 학습 코드, 세션 키, 닉네임, 답안과 SQL 값을 남기지 않습니다. 연결 주소의 비밀번호는 `***`로 가립니다. 자세한 로그가 필요하면 `ROLL_WATCH_LOG_LEVEL=DEBUG`로 실행합니다.
 
 ## 기준 데이터와 학습 기록
 
@@ -95,7 +107,7 @@ show_on_login = true # 로그인 화면에 계정을 표시할 때만
 
 ## 팀 시험 배포
 
-1. 최신 코드와 사전·사후 검토 결과가 반영된 `data/service.db`를 담은 PR을 검토한 뒤 `main`에 병합합니다. 이번 기준 DB의 SHA-256 앞 8자리는 `a0e3eb8a`입니다. PR에 검증에 사용한 Python 버전을 기록합니다.
+1. 최신 코드와 사전·사후 검토 결과가 반영된 `data/service.db`를 담은 PR을 검토한 뒤 `main`에 병합합니다. 이번 기준 DB는 DB v0.2.7 r2이고 SHA-256 앞 8자리는 `b508f9e0`입니다. PR에 검증에 사용한 Python 버전을 기록합니다.
 2. 개발용 `appa-service`와 운영용 `appa-edu`에 병합된 `main`의 `schema_local_postgres.sql`이 적용돼 있는지 확인합니다. 시험 앱은 개발용 `appa-service`의 `production` 브랜치, `neondb` 데이터베이스를 사용합니다.
 3. Streamlit Community Cloud에서 저장소 `3-Serving-the-nation-through-steel/3_dashboard`, 브랜치 `main`, 실행 파일 `app.py`를 선택합니다. **Advanced settings → Secrets**에 개발용 풀링 연결 주소를 입력합니다.
 

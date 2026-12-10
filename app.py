@@ -23,6 +23,9 @@ from study_session import require_study, save_progress, show_study_controls
 from study_tools import show_question_helper
 from trainer_access import active_trainer, trainer_accounts
 from trainer_dashboard import show_trainer_dashboard
+from app_logging import get_logger
+
+logger = get_logger("app")
 
 SCREENS = {
     MENU_PREVIEW: show_preview,
@@ -139,6 +142,7 @@ records_path = Path(getenv("ROLL_WATCH_RECORDS_DB") or DB_DIRECTORY / "learning_
 try:
     records_store = open_study(records_path, seed_path=DB_DIRECTORY / "local.db")
 except RecordsError as exc:
+    logger.exception("기록 DB를 열지 못해 앱을 멈춥니다")
     st.error(str(exc))
     st.stop()
 accounts = trainer_accounts()
@@ -156,6 +160,7 @@ try:
         candidate_preview_enabled(),
     ) if sqlite_mode else load_cases())
 except (OSError, UnicodeError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
+    logger.exception("학습 데이터를 읽지 못했습니다 (%s)", "service.db" if sqlite_mode else "사례 파일")
     st.error(f"데이터 파일을 확인하세요: {exc}")
     st.stop()
 course = Course(data, records, records if sqlite_mode else None, sqlite_mode, service_path)

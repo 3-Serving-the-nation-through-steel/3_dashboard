@@ -7,6 +7,9 @@ from data_utils import normal_progress
 from learning import show_assessment, show_assessment_results
 from records_db import RecordsError, report_submission_id
 from study_session import continue_from_records, refresh_assessments
+from app_logging import get_logger
+
+logger = get_logger("screens_assessment")
 
 ASSESSMENT_STEP_KEY = "assessment_step"
 
@@ -20,6 +23,7 @@ def show_db_quiz(course, kind):
         try:
             saved = local_study.quiz_answers()
         except RecordsError:
+            logger.exception("%s 문항 제출 답안 조회 실패", kind)
             st.error("기록 DB에서 제출된 답안을 읽지 못했습니다.")
             return False
         if all(item["quiz_id"] in saved for item in items):
@@ -52,6 +56,7 @@ def show_db_quiz(course, kind):
                 try:
                     local_study.save_quiz(items, choices)
                 except RecordsError:
+                    logger.exception("%s 문항 답안 저장 실패 · 문항 %d개", kind, len(items))
                     st.error("답안을 기록 DB에 저장하지 못했습니다.")
                 else:
                     if kind == "사후":
@@ -67,6 +72,7 @@ def show_assessment_flow(course):
     try:
         saved_answers = course.local_study.quiz_answers() if case_items else {}
     except RecordsError:
+        logger.exception("학습 평가 화면의 사례 문항 답안 조회 실패")
         saved_answers = {}
         st.warning("기록 DB에서 사례 문항 답안을 읽지 못했습니다.")
     attempts = st.session_state.get("learning_attempts", {})
@@ -137,6 +143,7 @@ def show_results(course):
     try:
         reviews = records.report_reviews() if reports else {}
     except RecordsError:
+        logger.exception("인계 보고 피드백 조회 실패 · 보고 %d건", len(reports))
         reviews = None
         st.warning("인계 보고의 교육 담당자 피드백을 불러오지 못했습니다.")
     feedback = {case_id: (reviews or {}).get((case_id, report_submission_id(report)))
@@ -159,6 +166,7 @@ def show_results(course):
             quiz_answers = local_study.quiz_answers()
             history = local_study.journey_history()
         except RecordsError:
+            logger.exception("학습 결과 화면의 저장 건수 조회 실패")
             st.warning("기록 DB에서 저장 건수를 읽지 못했습니다.")
         else:
             st.info(f"이 학습 세션의 저장 기록 · 예비 판단 {judgments}건 · ROLL WATCH 평가 {assessments}건")

@@ -12,6 +12,9 @@ from db_bridge import case_materials, nearby_observations
 from glossary import PROCESS_STAGES, VARIABLE_GUIDE
 from records_db import RecordsError
 from study_session import format_code, record_case_visit
+from app_logging import get_logger
+
+logger = get_logger("case_journey")
 
 
 STEPS = ("코일 선택", "공정 탐색", "정상 비교", "교육 자료", "문항 제출")
@@ -577,4 +580,5 @@ def show_case_journey(data, local, path, *, cases, show_coil, show_diagram):
             else:
                 _evaluate(case, local, data["approved_quiz"])
     except (RecordsError, sqlite3.Error):
+        logger.exception("A~E 코일 학습 처리 실패 · case=%s step=%s", (case or {}).get("id"), step)
         layout.error("DB에서 학습 기록을 읽거나 저장하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.")
