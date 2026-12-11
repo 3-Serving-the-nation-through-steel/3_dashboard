@@ -705,6 +705,65 @@
     margin-inline: auto;
 }
 
+.course-quiz-purpose {
+    margin: .25rem 0 .5rem;
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--rw-line);
+    border-left: 4px solid var(--rw-accent);
+    border-radius: .5rem;
+    background: var(--rw-surface-raised);
+    color: var(--rw-ink);
+}
+
+.course-quiz-purpose h2 {
+    margin: 0 0 .4rem;
+    padding: 0;
+    font-size: 1.1rem;
+}
+
+.course-quiz-purpose p {
+    margin: 0;
+    line-height: 1.6;
+}
+
+.course-quiz-purpose ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin: .8rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+.course-quiz-purpose li {
+    flex: 1 1 10rem;
+    margin: 0;
+    padding: .55rem .7rem;
+    border: 1px solid var(--rw-line-soft);
+    border-radius: .4rem;
+    background: var(--rw-surface);
+}
+
+.course-quiz-purpose li b,
+.course-quiz-purpose li span {
+    display: block;
+}
+
+.course-quiz-purpose li span {
+    color: var(--rw-muted);
+    font-size: .85rem;
+}
+
+.course-quiz-purpose li[aria-current="step"] {
+    border-color: var(--rw-accent);
+    background: var(--rw-active);
+}
+
+.course-quiz-purpose .course-quiz-purpose-note {
+    color: var(--rw-muted);
+    font-size: .9rem;
+}
+
 .course-quiz-receipt {
     text-align: center;
     padding: 1rem 0 .25rem;

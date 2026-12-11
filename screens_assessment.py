@@ -2,7 +2,7 @@
 import streamlit as st
 
 from course import MENU_RESULTS, MENU_TRAINING
-from course_quiz import complete as course_quiz_complete, show_course_quiz
+from course_quiz import complete as course_quiz_complete, show_completion, show_course_quiz
 from data_utils import normal_progress
 from learning import show_assessment, show_assessment_results
 from records_db import RecordsError, report_submission_id
@@ -102,7 +102,7 @@ def show_assessment_flow(course):
         st.caption("대응 훈련에서 살펴본 사례와 검토된 교육 자료를 바탕으로 답합니다.")
         st.button("검토된 교육 자료 다시 보기", on_click=course.change_page, args=(MENU_TRAINING,))
         if not course.db_course_ready():
-            st.info("대응 훈련에서 예비 판단을 저장하면 사례 문항이 열립니다.")
+            st.info(course.practice_notice("사례 문항이 열립니다."))
         else:
             show_db_quiz(course, "사례")
     else:
@@ -130,6 +130,7 @@ def show_assessment_page(course):
 def show_results(course):
     records, local_study, data = course.records, course.local_study, course.data
     st.title("학습 결과")
+    show_completion(course.post_items, course.course_responses)
     refresh_assessments(records)
     if st.session_state.study_view_records:
         st.caption(f"이어서 학습할 화면 · {st.session_state.learn_page}")

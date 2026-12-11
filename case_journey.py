@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from chart_cache import frame_key, show_chart
-from data_utils import CLASS_NAMES, VARIABLES, label_names
+from data_utils import AI_NOTE, CLASS_NAMES, SITE_NOTE, VARIABLES, label_names
 from db_bridge import case_materials, nearby_observations
 from glossary import PROCESS_STAGES, VARIABLE_GUIDE
 from records_db import RecordsError
@@ -20,6 +20,8 @@ logger = get_logger("case_journey")
 
 STEPS = ("코일 선택", "공정 탐색", "정상 비교", "교육 자료", "문항 제출")
 FAULTS = {"전동기": "Electric", "베어링": "Bearing", "작업 롤": "WorkRoll", "압하율": "Reduction"}
+# B·C 단계를 처음 열 때 보여 줄 스탠드와 수치. 모든 코일이 같아야 정답 변수를 미리 드러내지 않습니다.
+JOURNEY_START = (1, "reduction")
 
 
 _GUIDE_STYLE = """
@@ -402,7 +404,8 @@ def _show_focused_comparison(case, stand, variable):
             st.info("이 코일의 관측값이 없어 정상 범위와 비교할 수 없어요.")
             return
         _show_range_plot(observed, low, high)
-        st.caption("정상 범위는 같은 제품군에서 같은 스탠드를 지난 정상 코일 수치의 가운데 약 90% 구간이에요.")
+        st.caption("정상 범위는 같은 제품군에서 같은 스탠드를 지난 정상 코일 수치의 가운데 약 90% 구간이에요. "
+                   + SITE_NOTE)
 
 
 def _compare(case, local, path, focus):
@@ -448,6 +451,7 @@ def _compare(case, local, path, focus):
         st.write(f"분류 결과 {CLASS_NAMES[case['kind']]} · AI 이상 점수 {case['p']:.{score_digits}f}")
         st.caption(f"{case['model']} · 평가 {scheme} · 임계값 {threshold:.{threshold_digits}f}",
                    help=f"저장된 예측의 판정 임계값은 {threshold:.6f}입니다.")
+        st.caption(AI_NOTE)
     if case["kind"] in ("FP", "FN"):
         st.warning("AI 예측과 원본 라벨이 달랐습니다. 관측 수치와 정상 범위를 함께 검토해 보세요.")
     _buttons(2, "교육 자료 확인하기 →")
@@ -575,7 +579,9 @@ def show_case_journey(data, local, path, *, cases, show_coil, show_diagram):
             if step:
                 status = " · 시험용 후보" if case["candidate_status"] == "후보" else ""
                 st.markdown(f"**선택 코일 {case['id']}**{status}")
-                focus = guided.get(case["id"], (1, "reduction"))
+                # 판단 연습 사례도 일반 사례처럼 S1 압하율에서 시작합니다.
+                # guided의 핵심 변수로 시작하면 정답 변수를 미리 알려 주게 됩니다 (BUG-05).
+                focus = JOURNEY_START
             if step == 0:
                 _choose_case(cases, local, data["approved_quiz"])
             elif step == 1:

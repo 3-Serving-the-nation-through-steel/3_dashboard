@@ -4,11 +4,15 @@ from pathlib import Path
 import re
 
 BASE = Path(__file__).resolve().parent
+# BUG-11: AI 결과와 정상 기준을 보여 주는 곳에 함께 붙이는 안내 문구.
+AI_NOTE = "AI 예측은 참고용이에요. 이것만으로 이상이나 고장 원인을 확정하지 않아요."
+SITE_NOTE = "실제 설비 기준 아님 · 합성 데이터로 만든 교육용 기준이에요."
+
 VARIABLES = {
     "reduction": ("압하율", "%"),
     "force": ("압연력", "N"),
     "torque": ("토크", "N·m"),
-    "motor_power": ("모터 동력", "kW"),
+    "motor_power": ("모터 출력", "kW"),
     "roll_speed": ("롤 속도", "단위 미기재"),
     "gap": ("롤 간격", "mm"),
 }

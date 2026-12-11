@@ -5,7 +5,7 @@ import streamlit as st
 
 from coil_views import graph, show_coil, stand_table
 from course import MENU_ASSESSMENT, MENU_TRAINING
-from data_utils import CLASS_NAMES, VARIABLES, focus_observation, label_names
+from data_utils import AI_NOTE, CLASS_NAMES, VARIABLES, focus_observation, label_names
 from glossary import VARIABLE_GUIDE
 from learning import (
     show_analysis_example, show_analysis_question, show_judgment_practice, show_observation_numbers,
@@ -57,7 +57,7 @@ def show_analysis(course):
             st.write(f"합성 데이터 원본 라벨 · {label_names(case['labels'])}")
         st.info(f"이 사례에서 먼저 살펴본 S{focus_stand} {VARIABLES[focus_var][0]}의 참고값 대비 편차는 "
                 f"{deviation:+.1f}%입니다. 원인을 판단하려면 관련 변수와 정상 비교 자료를 함께 확인합니다.")
-        st.caption("AI 점수는 **사전에 계산한 값**입니다.")
+        st.caption("AI 점수는 **사전에 계산한 값**입니다. " + AI_NOTE)
     with st.expander("코일 정보, 다른 스탠드 수치와 그래프 보기"):
         show_coil(case)
         st.caption(f"유사 정상 코일 · {case['normal']['id']}" if case.get("normal") else "유사 정상 코일 미제공")
@@ -108,7 +108,8 @@ def show_db_materials(course):
         st.caption("DB 교육 콘텐츠는 검토 통과 후 공개됩니다.")
         return
     if not course.db_course_ready():
-        st.info("판단 연습을 제출하면 검토된 교육 자료가 열립니다. 전동기 자료에는 이 사례의 해설이 들어 있습니다.")
+        st.info(course.practice_notice("검토된 교육 자료가 열립니다.")
+                + " 전동기 자료에는 판단 연습 사례의 해설이 들어 있습니다.")
         return
     st.subheader("검토된 교육 자료")
     for item in materials:
@@ -139,6 +140,7 @@ def show_training(course):
             report = st.session_state.reports[case_id]
             st.success("교육용 인계 기록이 작성되었습니다.")
             st.write("AI 예측:", "이상" if cases[case_id]["pred"] else "정상")
+            st.caption(AI_NOTE)
             st.write("원본 정답:", label_names(cases[case_id]["labels"]))
             st.write("작성한 판단:", report["judgment"])
             st.text(report["memo"])

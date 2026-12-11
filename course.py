@@ -143,12 +143,27 @@ class Course:
                 logger.exception("학습 위치 기록 실패 · case=%s screens=%s", case_id, ",".join(screens))
                 st.warning("학습 위치를 기록하지 못했습니다. 기록 DB 연결을 확인해 주세요.")
 
-    def db_course_ready(self):
+    def practice_progress(self):
+        """판단 연습 사례 중 예비 판단을 저장한 수와 전체 수. 기록 DB를 읽지 못하면 None."""
+        ids = [case["id"] for case in self.cases.values()
+               if case.get("hide_ai_first")
+               and (case["id"] in self.practice_cases or case["id"] in self.journey_cases)]
         try:
-            return all(self.local_study.has_judgment(case["id"]) for case in self.cases.values()
-                       if case.get("hide_ai_first")
-                       and (case["id"] in self.practice_cases or case["id"] in self.journey_cases))
+            return sum(self.local_study.has_judgment(case_id) for case_id in ids), len(ids)
         except RecordsError:
             logger.exception("예비 판단 제출 여부 조회 실패")
             st.warning("기록 DB에서 예비 판단 제출 여부를 확인하지 못했습니다.")
-            return False
+            return None
+
+    def db_course_ready(self):
+        progress = self.practice_progress()
+        return progress is not None and progress[0] == progress[1]
+
+    def practice_notice(self, opens):
+        """판단 연습을 모두 끝내야 열리는 화면의 안내 문구 (BUG-10)."""
+        progress = self.practice_progress()
+        if progress is None:
+            return f"판단 연습 사례의 예비 판단을 모두 저장하면 {opens}"
+        done, total = progress
+        return (f"판단 연습 {total}건의 예비 판단을 **모두** 저장하면 {opens} "
+                f"지금 {done}/{total}건 저장했어요. 대응 훈련이나 A~E 코일 학습의 판단 연습에서 저장할 수 있어요.")

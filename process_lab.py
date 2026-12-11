@@ -42,7 +42,7 @@ LINE = (
 )
 
 MODULES = (
-    ("motor", "전동기", "스탠드 옆 구동부", "전동기는 축을 통해 롤을 돌리는 힘을 전달합니다. 코일 데이터를 읽을 때는 같은 스탠드의 모터 동력과 토크를 함께 살펴보세요."),
+    ("motor", "전동기", "스탠드 옆 구동부", "전동기는 축을 통해 롤을 돌리는 힘을 전달합니다. 코일 데이터를 읽을 때는 같은 스탠드의 모터 출력과 토크를 함께 살펴보세요."),
     ("bearing", "베어링", "롤 축 양끝", "베어링은 롤 축을 받치고 하중을 지탱해 롤이 회전할 수 있게 합니다. 현장에서는 이 위치의 진동과 온도를 확인합니다. 이 예제에는 두 계측값이 없습니다."),
     ("work-roll", "작업롤", "강판 위아래에 닿는 롤", "두 작업롤이 강판에 직접 닿아 누르면서 두께를 줄입니다. 코일 분석에서는 작업롤 지름과 사용 이력도 살펴볼 수 있습니다."),
     ("reduction", "압하율", "같은 스탠드의 입측과 출측 사이", "강판 두께가 한 스탠드에서 줄어든 비율입니다. (입측 두께 − 출측 두께) ÷ 입측 두께 × 100으로 계산합니다. 2.00 mm에서 1.50 mm로 줄면 25%입니다."),
@@ -406,7 +406,7 @@ def show_process_lab(case):
         values = {"reduction": f"예제 압하율 {reductions[index]:.1f}%"}
         power = stand["motor_power"]["val"]
         if power is not None:
-            values["motor"] = f"예제 모터 동력 {power:,.1f} kW"
+            values["motor"] = f"예제 모터 출력 {power:,.1f} kW"
         diameter = physical[index].get("work_roll_diam") if index < len(physical) else None
         if diameter is not None:
             values["work-roll"] = f"예제 작업롤 지름 {diameter:,.1f} mm"

@@ -108,7 +108,7 @@ show_on_login = true # 로그인 화면에 계정을 표시할 때만
 
 ## 팀 시험 배포
 
-1. 최신 코드와 사전·사후 검토 결과가 반영된 `data/service.db`를 담은 PR을 검토한 뒤 `main`에 병합합니다. 이번 기준 DB는 DB v0.2.7 r2이고 SHA-256 앞 8자리는 `b508f9e0`입니다. PR에 검증에 사용한 Python 버전을 기록합니다.
+1. 최신 코드와 사전·사후 검토 결과가 반영된 `data/service.db`를 담은 PR을 검토한 뒤 `main`에 병합합니다. 이번 기준 DB는 DB v0.2.9 r2(콘텐츠 승인 시각 10:49)이고 SHA-256 앞 8자리는 `572208ec`입니다. PR에 검증에 사용한 Python 버전을 기록합니다.
 2. 개발용 `appa-service`와 운영용 `appa-edu`에 병합된 `main`의 `schema_local_postgres.sql`이 적용돼 있는지 확인합니다. 시험 앱은 개발용 `appa-service`의 `production` 브랜치, `neondb` 데이터베이스를 사용합니다.
 3. Streamlit Community Cloud에서 저장소 `3-Serving-the-nation-through-steel/3_dashboard`, 브랜치 `main`, 실행 파일 `app.py`를 선택합니다. **Advanced settings → Secrets**에 개발용 풀링 연결 주소를 입력합니다.
 
