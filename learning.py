@@ -6,7 +6,7 @@ import math
 import pandas as pd
 import streamlit as st
 
-from data_utils import AI_NOTE, CLASS_NAMES, VARIABLES, display_value, label_names
+from data_utils import AI_NOTE, CLASS_NAMES, VARIABLES, display_value, josa, label_names
 from records_db import RecordsError
 from study_session import remembered_selectbox
 from app_logging import get_logger
@@ -182,7 +182,7 @@ def show_observation_numbers(case, stand, variable):
 
 
 def _observation_sentence(case, stand, name, observed, reference, direction):
-    return f"{case['id']}의 S{stand} {name}은(는) 관측 {observed}, 참고 {reference}입니다. 비교 결과는 ‘{direction}’입니다."
+    return f"{case['id']}의 S{stand} {josa(name, '은', '는')} 관측 {observed}, 참고 {reference}입니다. 비교 결과는 ‘{direction}’입니다."
 
 
 def show_analysis_example():

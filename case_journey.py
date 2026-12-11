@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from chart_cache import frame_key, show_chart
-from data_utils import AI_NOTE, CLASS_NAMES, SITE_NOTE, VARIABLES, label_names
+from data_utils import AI_NOTE, CLASS_NAMES, SITE_NOTE, VARIABLES, josa, label_names
 from db_bridge import case_materials, nearby_observations
 from glossary import PROCESS_STAGES, VARIABLE_GUIDE
 from records_db import RecordsError
@@ -65,7 +65,7 @@ def show_preview_guide(next_page="정상 공정 이해"):
     _show_guide(
         "공장 전경에서 냉간압연 구역을 찾아보세요.",
         "**‘냉간압연으로 이동’**을 눌러 강판이 얇아지는 과정을 살펴보세요. "
-        f"그다음 **‘다음 · {next_page}’**를 누르면 확인 문제가 열립니다.",
+        f"그다음 **{josa(f'‘다음 · {next_page}’', '을', '를')}** 누르면 확인 문제가 열립니다.",
     )
 
 
@@ -166,7 +166,13 @@ def _units(variable, value):
         "tension_in": (.001, "kN"), "tension_out": (.001, "kN"),
         "work_roll_diam": (1, "mm"), "work_roll_mileage": (1, "원본 단위"),
     }.get(variable, (1, VARIABLES[variable][1] if variable in VARIABLES else ""))
+    unit = "" if unit == "단위 미기재" else unit
     return (round(value * scale, 3) if value is not None else None), unit
+
+
+def _cell(number):
+    """표 칸에 넣을 글자. 값이 없으면 None 대신 빈칸으로 둡니다."""
+    return "" if number is None else f"{number:,.2f}"
 
 
 def _reading(number, unit):
@@ -180,8 +186,8 @@ def _show_stand_details(case, stand):
     equipment_names = {"tension_in": "앞 장력", "tension_out": "뒤 장력",
                        "work_roll_diam": "작업 롤 지름", "work_roll_mileage": "롤 주행거리"}
     rows += [(key, equipment_names[key], val, None) for key, val in case["physical"][stand - 1].items()]
-    st.dataframe([{"변수": name, "관측값": _units(key, value)[0], "정상 중앙값": _units(key, ref)[0],
-                   "단위": _units(key, value)[1]} for key, name, value, ref in rows], hide_index=True)
+    st.dataframe([{"변수": name, "관측값": _cell(_units(key, value)[0]), "정상 중앙값": _cell(_units(key, ref)[0]),
+                   "단위": _units(key, value)[1]} for key, name, value, ref in rows], hide_index=True, width="stretch")
     st.caption("빈칸은 해당 수치가 제공되지 않았다는 뜻입니다.")
 
 
@@ -308,13 +314,15 @@ def _compare_ranges(case, stand):
                     "변수": name, "하한": (low - ref) / ref * 100, "상한": (high - ref) / ref * 100,
                     "편차": item["pct"], "범위": status,
                 })
+        low_value, high_value = _units(variable, low)[0], _units(variable, high)[0]
         rows.append({
-            "변수": name, "관측값": _units(variable, item["val"])[0], "중앙값": _units(variable, ref)[0],
-            "정상 하한": _units(variable, low)[0], "정상 상한": _units(variable, high)[0],
-            "단위": _units(variable, None)[1], "비교 정상 코일값": _units(variable, matched)[0],
-            "범위": status,
+            "변수": name, "단위": _units(variable, None)[1], "관측값": _cell(_units(variable, item["val"])[0]),
+            "정상 범위": (f"{low_value:,.2f} ~ {high_value:,.2f}"
+                       if low_value is not None and high_value is not None else ""),
+            "중앙값": _cell(_units(variable, ref)[0]), "비교 정상 코일": _cell(_units(variable, matched)[0]),
+            "판정": status,
         })
-    st.dataframe(rows, hide_index=True)
+    st.dataframe(rows, hide_index=True, width="stretch")
     if has_range:
         st.caption("정상 범위는 같은 제품군의 5~95 분위입니다.")
     if normal:
@@ -322,13 +330,14 @@ def _compare_ranges(case, stand):
     percent = pd.DataFrame(percent_rows)
     if not percent.empty:
         def build():
-            view = alt.Chart(percent).encode(y=alt.Y("변수:N", title=None))
+            view = alt.Chart(percent).encode(y=alt.Y("변수:N", title=None, sort=None,
+                                                     axis=alt.Axis(labelLimit=160, labelOverlap=False)))
             band = view.mark_bar(color="#55717d", size=13).encode(x=alt.X("하한:Q", title="정상 중앙값 대비 편차 (%)"), x2="상한:Q")
             marker = view.mark_point(filled=True, size=95).encode(
                 x="편차:Q", color=alt.Color("범위:N", scale=alt.Scale(domain=["범위 안", "범위 밖"], range=["#188b7d", "#ce7034"])),
                 tooltip=["변수", alt.Tooltip("편차:Q", format=".2f"), "범위"],
             )
-            return (band + marker).properties(height=172)
+            return (band + marker).properties(height=34 * len(percent) + 40)
 
         show_chart(("ranges", frame_key(percent)), build, width="stretch")
 
@@ -529,7 +538,7 @@ def _quiz_form(case_id, items, pending, local):
     _go(3 if back and not index else 4)
 
 
-def _evaluate(case, local, all_quiz):
+def _evaluate(case, local, all_quiz, next_lesson=None):
     items = [item for item in all_quiz if item["case_id"] == case["id"]]
     if not items:
         _intro("사례 문항을 확인하세요", "문항이 있는 다른 코일에서 학습을 이어갈 수 있습니다.")
@@ -550,18 +559,22 @@ def _evaluate(case, local, all_quiz):
         st.success(f"{case['id']} 학습 기록 저장 · {score}/{len(items)}개 정답")
         for item in items:
             st.markdown(f"**{item['question']}**")
-            st.write(f"{'정답' if answer_map[item['quiz_id']] else '오답'} · 정답은 {item['options'][item['answer_index']]}")
+            answer = item["options"][item["answer_index"]]
+            st.write(f"정답 · {answer}" if answer_map[item["quiz_id"]] else f"오답 · 정답은 {answer}")
             st.caption(item["explanation"])
         with st.expander("내 학습 코드"):
             st.caption("이 학습 기록을 나중에 다시 열 때 사용합니다.")
             st.code(format_code(st.session_state.study_access_code), language=None)
         st.download_button("학습 기록 내려받기", local.export_csv(), "roll_watch_records.csv", "text/csv")
-        if st.button("다른 코일 선택", key="journey_finish", type="primary"):
-            _go(0)
+        with st.container(horizontal=True, horizontal_alignment="distribute"):
+            if st.button("다른 코일 선택", key="journey_finish"):
+                _go(0)
+            if next_lesson:
+                next_lesson()
         _buttons(4)
 
 
-def show_case_journey(data, local, path, *, cases, show_coil, show_diagram):
+def show_case_journey(data, local, path, *, cases, show_coil, show_diagram, next_lesson=None):
     layout = st.container(key="coil_journey_layout")
     layout.title("A~E 코일 학습")
     step = st.session_state.get("journey_step", 0)
@@ -591,7 +604,7 @@ def show_case_journey(data, local, path, *, cases, show_coil, show_diagram):
             elif step == 3:
                 _materials(case, local, path, guided)
             else:
-                _evaluate(case, local, data["approved_quiz"])
+                _evaluate(case, local, data["approved_quiz"], next_lesson)
     except (RecordsError, sqlite3.Error):
         logger.exception("A~E 코일 학습 처리 실패 · case=%s step=%s", (case or {}).get("id"), step)
         layout.error("DB에서 학습 기록을 읽거나 저장하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.")

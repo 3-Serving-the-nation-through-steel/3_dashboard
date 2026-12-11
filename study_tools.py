@@ -290,7 +290,7 @@ def show_question_helper():
         if api_key:
             st.caption("AI 답변 모드 · 자주 묻는 질문은 학습 자료로 바로 답하고, 그 밖의 질문과 최근 대화는 OpenAI API로 전송됩니다.")
         else:
-            st.caption("학습 자료 검색 모드 · API 키를 설정하면 AI 답변을 사용할 수 있습니다.")
+            st.caption("자주 묻는 질문과 학습 자료에서 답을 찾아 드려요.")
         history = st.session_state.setdefault("process_questions", [])
         with st.form("process_question", clear_on_submit=True):
             question = st.text_input("냉간압연이나 공정 용어에 대해 물어보세요", placeholder="예: 장력과 압연력은 어떻게 다른가요?", max_chars=200)
