@@ -16,12 +16,13 @@ def fmt(variable, value):
 def show_coil(case):
     entry, exit_ = case["entry"], case["exit"]
     st.caption(f"사례 {case['id']} · 제품군 {case['prod']}")
-    columns = st.columns(5)
-    columns[0].metric("입측 두께", f"{entry['thickness']} mm")
-    columns[1].metric("폭", f"{entry['width']:,} mm")
-    columns[2].metric("입측 항복강도", f"{entry['ys']:g} MPa", help=PROCESS_TERMS["항복강도"])
-    columns[3].metric("출측 두께", f"{exit_['thickness']} mm")
-    columns[4].metric("출측 항복강도", f"{exit_['ys']:g} MPa", help=PROCESS_TERMS["항복강도"])
+    # 다섯 칸을 한 줄에 두면 좁은 화면에서 값과 이름이 잘려 3개 + 2개 두 줄로 나눕니다.
+    top, bottom = st.columns(3), st.columns(3)
+    top[0].metric("입측 두께", f"{entry['thickness']} mm")
+    top[1].metric("출측 두께", f"{exit_['thickness']} mm")
+    top[2].metric("폭", f"{entry['width']:,} mm")
+    bottom[0].metric("입측 항복강도", f"{entry['ys']:g} MPa", help=PROCESS_TERMS["항복강도"])
+    bottom[1].metric("출측 항복강도", f"{exit_['ys']:g} MPa", help=PROCESS_TERMS["항복강도"])
     if entry["thickness"] > 0:
         reduction = 100 * (entry["thickness"] - exit_["thickness"]) / entry["thickness"]
         st.caption(f"입측에서 출측까지 두께 감소율 {reduction:.1f}% · 입측·출측 두께로 계산")
@@ -126,7 +127,7 @@ def stand_table(case, stand):
     similar = case.get("normal")
     rows = []
     for key, (name, unit) in VARIABLES.items():
-        row = {"변수": name, "단위": unit, "관측값": fmt(key, sample[key]["val"]),
+        row = {"변수": name, "단위": "" if unit == "단위 미기재" else unit, "관측값": fmt(key, sample[key]["val"]),
                "제품군 참고값": fmt(key, sample[key]["ref"]),
                "참고값 대비": f"{sample[key]['pct']:+.1f}%"}
         if similar:

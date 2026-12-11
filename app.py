@@ -187,10 +187,9 @@ with st.sidebar:
     show_question_helper()
 scroll_to_top_if_requested()
 if sqlite_mode:
-    st.caption("service.db · 합성 데이터 · 사후 분류 · 교육용 · 실제 설비 기준 아님 · AI 예측은 참고")
+    st.caption("합성 데이터 · 사후 분류 · 교육용 · 실제 설비 기준 아님 · AI 예측은 참고")
 else:
     st.caption(f"{source_label(data)} · 합성 사례 {len(course.cases)}건 · 사후 분류 · 교육용 · 실제 설비 기준 아님 · AI 예측은 참고")
-st.sidebar.caption(f"학습 기록 저장 · {records.backend_label}")
 if any(case["candidate_status"] == "후보" for case in course.journey_cases.values()):
     st.sidebar.caption("시험 모드 · 후보 사례 포함")
 

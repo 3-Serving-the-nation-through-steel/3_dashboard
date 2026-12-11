@@ -26,7 +26,7 @@ def test_start_screen(make_app):
     assert any(title.value == "ROLL WATCH" for title in app.title)
 
 
-def test_new_learner_starts_at_first_step(make_app):
+def test_new_learner_starts_at_first_step(make_app, tmp_path):
     app = start_new_learner(make_app())
     assert not errors(app)
     progress = [element.proto.text for element in app.sidebar.get("progress")]
@@ -35,7 +35,9 @@ def test_new_learner_starts_at_first_step(make_app):
     locked = [button.label for button in app.sidebar.button if button.disabled]
     assert MENU_RESULTS in locked
     # 테스트는 외부 PostgreSQL이 아니라 임시 SQLite 기록 DB에 저장해야 합니다.
-    assert any(caption.value == "학습 기록 저장 · 로컬 SQLite" for caption in app.sidebar.caption)
+    assert (tmp_path / "learning_records.db").exists()
+    # 저장소 종류 같은 개발용 말은 학습자 화면에 보이지 않습니다.
+    assert not any("SQLite" in c.value or "PostgreSQL" in c.value for c in app.sidebar.caption)
 
 
 @pytest.mark.parametrize("menu", ALL_MENUS)

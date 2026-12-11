@@ -64,11 +64,20 @@ def display_value(variable, value):
 def normal_progress(visited_stands, visited_vars):
     return len(set(visited_stands) & set(range(1, 6))), len(set(visited_vars) & set(VARIABLES))
 
+def josa(word, with_final, without_final):
+    """단어 끝 글자의 받침에 맞는 조사를 붙입니다. 예: josa("사전 문항", "을", "를") → "사전 문항을"."""
+    last = word.rstrip(" ’'\"*)")[-1:] if word else ""
+    final = "가" <= last <= "힣" and (ord(last) - ord("가")) % 28 != 0
+    return word + (with_final if final else without_final)
+
+
 def label_names(labels):
+    # DB 라벨은 "Anomaly_Electric_2"처럼 앞에 Anomaly_가 붙어 있어 떼고 읽습니다.
+    parts = [label.removeprefix("Anomaly_") for label in labels]
     return ", ".join(
         ANOMALY_NAMES.get(label.split("_")[0], label)
-        + (f" · Stand {label.rsplit('_', 1)[-1]}" if "_" in label else "")
-        for label in labels
+        + (f" · Stand {label.rsplit('_', 1)[-1]}" if label.rsplit("_", 1)[-1].isdigit() else "")
+        for label in parts
     ) or "이상 없음"
 
 def focus_observation(case, normal_p95):

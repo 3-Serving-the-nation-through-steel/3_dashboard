@@ -821,11 +821,14 @@
     container-type: inline-size;
 }
 
-.st-key-normal_process_layout [data-testid="stColumn"]:has(.st-key-normal_process_checklist) {
-    position: sticky;
-    top: 4rem;
-    align-self: flex-start;
-    z-index: 4;
+/* 스크롤할 때 체크리스트가 따라오며 제목을 가리지 않도록, 넓은 화면에서만 상단 메뉴 아래에 붙입니다. */
+@media (min-width: 1200px) {
+    .st-key-normal_process_layout [data-testid="stColumn"]:has(.st-key-normal_process_checklist) {
+        position: sticky;
+        top: 4.5rem;
+        align-self: flex-start;
+        z-index: 1;
+    }
 }
 
 .normal-checklist {
