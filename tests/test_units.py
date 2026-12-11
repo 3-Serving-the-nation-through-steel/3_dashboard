@@ -47,3 +47,17 @@ def test_load_cases_falls_back_to_sample_data(tmp_path, monkeypatch):
     data = data_utils.load_cases()
     assert data["source"] == "예제 데이터"
     assert source_label(data).startswith("예제 데이터 · TCM Dataset")
+
+
+def test_completion_needs_seven_of_ten_post_answers():
+    """BUG-06: 사후 문항 10개 중 7개(70%) 이상 맞히면 수료입니다."""
+    from types import SimpleNamespace
+
+    from course_quiz import completion, pass_needed
+
+    assert pass_needed(10) == 7
+    items = [{"quiz_id": n} for n in range(10)]
+    answers = lambda right: {n: SimpleNamespace(is_correct=n < right) for n in range(10)}
+    assert completion(items, answers(7))["passed"]
+    assert not completion(items, answers(6))["passed"]
+    assert completion(items, {}) is None

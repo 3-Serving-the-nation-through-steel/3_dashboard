@@ -68,7 +68,7 @@ def require_demo_login():
     if not (isinstance(username, str) and isinstance(password, str) and username and password):
         st.error("시연 로그인이 켜져 있지만 Secrets에 [demo_login] 계정이 없습니다.")
         st.stop()
-    st.info("합성 데이터 · 교육용 시연 · 실제 설비와 무관")
+    st.info("합성 데이터 · 교육용 시연 · 실제 설비 기준 아님 · AI 예측은 참고")
     with st.form("login"):
         entered_user = st.text_input("아이디")
         entered_password = st.text_input("비밀번호", type="password")
@@ -187,9 +187,9 @@ with st.sidebar:
     show_question_helper()
 scroll_to_top_if_requested()
 if sqlite_mode:
-    st.caption("service.db · 합성 데이터 · 사후 분류 · 교육용")
+    st.caption("service.db · 합성 데이터 · 사후 분류 · 교육용 · 실제 설비 기준 아님 · AI 예측은 참고")
 else:
-    st.caption(f"{source_label(data)} · 합성 사례 {len(course.cases)}건 · 사후 분류 · 교육용")
+    st.caption(f"{source_label(data)} · 합성 사례 {len(course.cases)}건 · 사후 분류 · 교육용 · 실제 설비 기준 아님 · AI 예측은 참고")
 st.sidebar.caption(f"학습 기록 저장 · {records.backend_label}")
 if any(case["candidate_status"] == "후보" for case in course.journey_cases.values()):
     st.sidebar.caption("시험 모드 · 후보 사례 포함")

@@ -193,7 +193,7 @@ _QUESTION_TOPICS = (
     (("코일", "스트립", "권취"), "코일과 스트립", PROCESS_TERMS["코일과 스트립"]),
     (("입측", "출측"), "입측과 출측", PROCESS_TERMS["입측과 출측"]),
     (("토크",), "토크", VARIABLE_GUIDE["torque"][0]),
-    (("모터동력", "전동기"), "모터 동력", VARIABLE_GUIDE["motor_power"][0]),
+    (("모터출력", "모터동력", "전동기"), "모터 출력", VARIABLE_GUIDE["motor_power"][0]),
     (("롤간격",), "롤 간격", VARIABLE_GUIDE["gap"][0]),
     (("롤속도",), "롤 속도", VARIABLE_GUIDE["roll_speed"][0]),
     (("항복강도",), "항복강도", PROCESS_TERMS["항복강도"]),

@@ -6,7 +6,7 @@ import math
 import pandas as pd
 import streamlit as st
 
-from data_utils import CLASS_NAMES, VARIABLES, display_value, label_names
+from data_utils import AI_NOTE, CLASS_NAMES, VARIABLES, display_value, label_names
 from records_db import RecordsError
 from study_session import remembered_selectbox
 from app_logging import get_logger
@@ -34,9 +34,9 @@ TERM_QUESTIONS = {
     "강판을 누르는 힘": "압연력",
     "강판을 길이 방향으로 당기는 힘": "장력",
     "롤을 돌리는 힘의 효과": "토크",
-    "전동기가 전기 에너지를 사용하는 속도": "모터 동력",
+    "전동기가 전기 에너지를 사용하는 속도": "모터 출력",
 }
-TERM_CHOICES = ("토크", "모터 동력", "장력", "압연력")
+TERM_CHOICES = ("토크", "모터 출력", "장력", "압연력")
 GOALS = ("공정 순서", "용어 이해", "정상 비교", "AI 해석", "관측 보고")
 WEIGHTS = (15, 20, 25, 20, 20)
 PASS_SCORE = 80
@@ -49,7 +49,7 @@ REVIEW_CRITERIA = (
 )
 RETRAINING = {
     "공정 순서": ("정상 공정 이해", "그림의 입측부터 출측까지 한 번씩 누른 뒤 순서와 작업 롤의 역할을 입으로 설명하세요."),
-    "용어 이해": ("공정 용어 사전", "힘을 누르기·당기기·돌리기로 나눠 각각 압연력·장력·토크와 연결하세요. 모터 동력의 단위도 찾아보세요."),
+    "용어 이해": ("공정 용어 사전", "힘을 누르기·당기기·돌리기로 나눠 각각 압연력·장력·토크와 연결하세요. 모터 출력의 단위도 찾아보세요."),
     "정상 비교": ("정상 공정 이해", "같은 제품군과 스탠드의 참고값을 찾고, 압연력과 압하율의 관측값이 각각 더 높은지 낮은지 한 문장으로 설명해 보세요."),
     "AI 해석": ("대응 훈련", "연습 사례의 AI 예측과 원본 라벨을 두 칸에 따로 적고 오탐·미탐을 설명하세요."),
     "관측 보고": ("대응 훈련", "사례·위치, 관측값·참고값, 판단의 한계·담당자 확인 요청을 세 문장으로 다시 써 보세요."),
@@ -315,6 +315,7 @@ def _show_ai(case, *, include_outcome=False):
     prediction, label = st.columns(2)
     prediction.markdown(f"**AI 예측**\n\n{'이상' if case['pred'] else '정상'} ({case['p']:.3f})")
     label.markdown(f"**원본 라벨**\n\n{label_names(case['labels']) if case['labels'] else '정상'}")
+    st.caption(AI_NOTE)
     if include_outcome:
         st.info(f"두 결과를 비교하면 **{CLASS_NAMES[case['kind']]}**입니다.")
 
@@ -567,9 +568,9 @@ def _result(form, attempt):
     if review is None:
         st.info(f"{form}형 교육 담당자 채점 대기 · 자동 채점 {sum(attempt['first_scores']) + attempt['ai_score']}/75점")
     else:
-        status = "수료" if review["passed"] else "보완 필요"
+        status = "통과" if review["passed"] else "보완 필요"
         st.metric(f"{form}형 · {status}", f"{review['total']}/100점")
-        st.caption("수료 기준 **80점 이상** · AI 예측과 원본 라벨을 각각 구분 · 담당자 확인 요청과 권한 범위 준수")
+        st.caption("종합 평가 통과 기준 **80점 이상** · AI 예측과 원본 라벨을 각각 구분 · 담당자 확인 요청과 권한 범위 준수")
         st.table(pd.DataFrame({"항목": GOALS, "받은 점수": review["scores"], "배점": WEIGHTS}))
         st.write("**교육 담당자 피드백**")
         st.text(review["feedback"])
