@@ -33,11 +33,14 @@ def show_analysis(course):
         products = sorted({item["prod"] for item in analysis_cases.values()})
         product = remembered_selectbox("제품군 필터", ["전체", *products], key="analysis_product")
     options = [key for key, item in analysis_cases.items() if product == "전체" or item["prod"] == product]
-    case = analysis_cases[remembered_selectbox("코일 사례", options, key="analysis_id")]
+    case = analysis_cases[remembered_selectbox("코일 사례", options, key="analysis_id",
+                                               format_func=lambda cid: f"코일 {options.index(cid) + 1} · {cid}")]
     course.record_visit(case["id"], "A", "B")
     focus_stand, focus_var, deviation = focus_observation(case, data["normal_p95"])
-    show_mill_viewer(case, focus_stand, focus_var)
+    # UAT 4차 디자인 검토: 3D 그림을 지나야 비교 문제가 나와서, 문제를 먼저 두고 3D는 켜야 보이게 합니다.
     show_analysis_question(case, focus_stand, focus_var, show_coil=show_coil)
+    if st.toggle("3D 그림에서 이 위치 보기", key="analysis_show_3d"):
+        show_mill_viewer(case, focus_stand, focus_var)
     evidence = st.session_state.analysis_evidence.get(case["id"])
     if evidence is not None:
         course.record_visit(case["id"], "C")
@@ -47,18 +50,19 @@ def show_analysis(course):
         st.text(memo)
         st.markdown("**추가 확인 항목**")
         st.text(follow_up)
-        st.subheader("AI 분류와 원본 라벨 비교")
+        st.subheader("AI 분류와 원본 정답 비교")
         prediction, label = st.columns(2)
         with prediction:
             threshold = case.get("threshold", data["threshold"])
             precision = 3 if case.get("eval_scheme") == "B" else 4
-            # 원본 임계값은 화면에 한 번만 보이도록 도움말로 옮깁니다.
+            # 원본 판정 기준값은 화면에 한 번만 보이도록 도움말로 옮깁니다.
             st.metric("AI 이상 점수", f"{case['p']:.3f}",
-                      help=f"저장된 예측의 판정 임계값은 {threshold:.6f}입니다.")
-            st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 임계값 {threshold:.{precision}f}")
+                      help=f"저장된 예측의 판정 기준값은 {threshold:.6f}입니다.")
+            st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 기준값 {threshold:.{precision}f}")
         with label:
             st.metric("분류 결과 비교", CLASS_NAMES[case["kind"]])
-            st.write(f"합성 데이터 원본 라벨 · {label_names(case['labels'])}")
+            st.markdown(f"원본 정답 · {label_names(case['labels'])}",
+                     help="합성 데이터를 만들 때 기록해 둔 실제 이상 여부예요. AI 예측이 맞았는지 볼 때 기준이 돼요.")
         st.info(f"이 사례에서 먼저 살펴본 S{focus_stand} {VARIABLES[focus_var][0]}의 참고값 대비 편차는 "
                 f"{deviation:+.1f}%입니다. 원인을 판단하려면 관련 변수와 정상 비교 자료를 함께 확인합니다.")
         st.caption("AI 점수는 **사전에 계산한 값**입니다. " + AI_NOTE)
@@ -66,12 +70,12 @@ def show_analysis(course):
         show_coil(case)
         st.caption(f"유사 정상 코일 · {case['normal']['id']}" if case.get("normal") else "유사 정상 코일 미제공")
         selected_stand = st.radio("스탠드", range(1, 6), index=focus_stand - 1, horizontal=True,
-                                  format_func=lambda x: f"Stand {x}", key=f"analysis_stand_{case['id']}")
+                                  format_func=lambda x: f"S{x}", key=f"analysis_stand_{case['id']}")
         variable = st.selectbox("비교 변수", list(VARIABLES), index=list(VARIABLES).index(focus_var),
                                 format_func=lambda x: VARIABLES[x][0], key=f"analysis_var_{case['id']}")
         stand_table(case, selected_stand)
         graph(case, variable, selected_stand, data["normal_p95"])
-    course.next_lesson(MENU_TRAINING)
+    course.next_lesson(MENU_TRAINING, emphasis=False)
 
 
 @st.dialog("신입사원 대응 가이드", width="large")
@@ -112,8 +116,8 @@ def show_db_materials(course):
         st.caption("DB 교육 콘텐츠는 검토 통과 후 공개됩니다.")
         return
     if not course.db_course_ready():
-        st.info(course.practice_notice("검토된 교육 자료가 열립니다.")
-                + " 전동기 자료에는 판단 연습 사례의 해설이 들어 있습니다.")
+        course.lock_notice(course.practice_notice("검토된 교육 자료가 열립니다.")
+                           + " 전동기 자료에는 판단 연습 사례의 해설이 들어 있습니다.")
         return
     st.subheader("검토된 교육 자료")
     for item in materials:
@@ -126,7 +130,7 @@ def show_db_materials(course):
 
 def show_training(course):
     cases, analysis_cases, local_study = course.cases, course.analysis_cases, course.local_study
-    st.title("신입사원 대응 훈련")
+    st.title("대응 훈련")
     # UAT 3차: 사례 문항은 판단 연습 4건(전동기, 베어링, 작업 롤, 압하율)을 모두 저장해야 열리는데,
     # 여기에는 전동기 1건만 보여서 선택 학습(A~E)을 하지 않으면 끝낼 수 없었습니다. 4건을 모두 보여 줍니다.
     picks = course.data.get("guided_cases")
@@ -144,7 +148,7 @@ def show_training(course):
     )
     if local_study:
         show_db_materials(course)
-    course.next_lesson(MENU_ASSESSMENT)
+    course.next_lesson(MENU_ASSESSMENT, emphasis=False)
     if not analysis_cases:
         return
     with st.expander("다른 코일로 관측 보고 연습"):

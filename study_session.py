@@ -116,6 +116,8 @@ def _show_start(store, accounts):
     with st.container(key="study_entry"):
         st.title("ROLL WATCH")
         st.caption("냉간압연 공정 학습")
+        st.write("제철소 3D 모형과 공정 데이터로 냉간압연을 배우는 신입사원 교육이에요. "
+                 "처음이라면 왼쪽에서 닉네임을 넣고 시작하세요.")
         learner_tab, trainer_tab = st.tabs(("학습자", "교육 담당자"))
         with learner_tab:
             _show_learner_entry(store)
@@ -124,18 +126,19 @@ def _show_start(store, accounts):
 
 
 def _show_learner_entry(store):
-    existing, new = st.columns(2, gap="medium")
+    # UAT 4차 디자인 검토: 처음 온 사람이 먼저 보도록 신규 칸을 왼쪽에 두고, 진한 버튼은 신규 쪽에만 둡니다.
+    new, existing = st.columns(2, gap="medium")
     with existing.container(key="study_entry_existing"):
-        st.subheader("기존 학습자")
+        st.subheader("이어서 할게요")
         with st.form("study_code_entry", border=False):
             code = st.text_input("학습 코드", type="password", max_chars=80, placeholder="영문 1자 + 숫자 6자리 (예: L934893)")
-            resume_clicked = st.form_submit_button("이어서 학습", type="primary", width="stretch")
+            resume_clicked = st.form_submit_button("이어서 학습", width="stretch")
             records_clicked = st.form_submit_button("내 학습 기록", width="stretch")
         if resume_clicked or records_clicked:
             _open_code(store, code, view_records=records_clicked)
 
     with new.container(key="study_entry_new"):
-        st.subheader("신규 학습자")
+        st.subheader("처음 왔어요")
         issued = st.session_state.get("study_issued_code")
         if issued and len(issued) == 32:
             try:

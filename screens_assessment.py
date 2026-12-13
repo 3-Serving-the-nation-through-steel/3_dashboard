@@ -90,7 +90,7 @@ def show_assessment_flow(course):
         st.caption("대응 훈련에서 살펴본 사례와 검토된 교육 자료를 바탕으로 답합니다.")
         st.button("검토된 교육 자료 다시 보기", on_click=course.change_page, args=(MENU_TRAINING,))
         if not course.db_course_ready():
-            st.info(course.practice_notice("사례 문항이 열립니다."))
+            course.lock_notice(course.practice_notice("사례 문항이 열립니다."))
         else:
             show_db_quiz(course, "사례")
     else:
@@ -161,11 +161,13 @@ def show_results(course):
             if done < total:
                 st.caption("대응 훈련이나 A~E 코일 학습에서 예비 판단을 저장하면 채워져요.")
     with columns[2]:
-        st.metric("인계 보고 작성", f"{len(reports)}건")
+        st.metric("인계 보고 작성", f"{len(reports)}건",
+                  help="대응 훈련에서 본 사실과 추가로 확인할 점을 선임에게 넘기듯 정리해 제출한 글이에요.")
         if not reports:
             st.caption("대응 훈련에서 인계 보고를 제출하면 채워져요.")
     with columns[3]:
-        st.metric("담당자 검토 완료", "—" if reviews is None else f"{len(reviewed)}건")
+        st.metric("담당자 검토 완료", "—" if reviews is None else f"{len(reviewed)}건",
+                  help="교육 담당자가 내 인계 보고를 읽고 피드백을 남긴 수예요.")
         if reports and not reviewed and reviews is not None:
             st.caption("교육 담당자가 검토하면 피드백이 아래에 보여요.")
     for case_id, report in reports.items():
@@ -202,7 +204,14 @@ def show_results(course):
                     stages.setdefault(case_id, []).append(stage)
                 st.subheader("A~E 코일 학습 기록")
                 st.dataframe(
-                    [{"코일": case_id, "거친 단계": " · ".join(steps)} for case_id, steps in stages.items()],
+                    [{"코일": case_id, "거친 단계": " · ".join(_journey_step(step) for step in steps)} for case_id, steps in stages.items()],
                     hide_index=True, width="stretch",
                 )
     st.caption("학습 코드로 다시 들어오면 내 기록을 확인할 수 있습니다.")
+
+
+def _journey_step(letter):
+    """A~E 기록을 'A · B' 대신 'A 코일 선택'처럼 단계 이름과 함께 보여 줍니다 (UAT 4차 디자인 검토)."""
+    from case_journey import STEPS
+    index = ord(letter) - ord("A") if len(letter) == 1 else -1
+    return f"{letter} {STEPS[index]}" if 0 <= index < len(STEPS) else letter

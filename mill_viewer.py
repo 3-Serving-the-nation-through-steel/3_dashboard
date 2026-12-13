@@ -28,11 +28,16 @@ _HTML = """
             <button type="button" data-action="zoom-out" aria-label="축소">−</button>
             <button type="button" data-action="zoom-in" aria-label="확대">+</button>
             <button type="button" data-action="reset">전체 보기</button>
+            <button type="button" data-action="fullscreen" aria-pressed="false">⛶ 전체 화면</button>
+        </div>
+        <!-- UAT 4차: 재생 버튼이 아래 버튼 줄에 있어 찾기 어려워, 그림 가운데 아래에 겹쳐 둡니다. -->
+        <div class="mill3d-play-overlay">
+            <button type="button" class="mill3d-play" data-action="play" aria-pressed="false">▶ 공정 재생</button>
+            <button type="button" class="mill3d-speed" data-action="speed" aria-label="재생 속도 1배, 누르면 2배">1×</button>
         </div>
     </div>
     <div class="mill3d-panel">
         <div class="mill3d-controls">
-            <button type="button" class="mill3d-play" data-action="play" aria-pressed="false">▶ 공정 재생</button>
             <button type="button" data-action="focus">선택 위치로 줌</button>
             <button type="button" data-action="enter" hidden>냉간압연으로 이동 →</button>
             <button type="button" data-action="overview" hidden>← 제철소 전경</button>
@@ -77,6 +82,14 @@ _CSS = """
 .mill3d button:disabled { opacity: .48; cursor: default; }
 .mill3d-view-controls { position: absolute; top: .75rem; right: .75rem; display: flex; gap: .4rem; }
 .mill3d-view-controls button { min-width: 2.4rem; color: #eff4f7; background: #13212ce8; border-color: #527080; }
+.mill3d-play-overlay { position: absolute; left: 50%; bottom: .9rem; transform: translateX(-50%); z-index: 2;
+    display: flex; gap: .45rem; align-items: center; }
+.mill3d .mill3d-play-overlay button.mill3d-speed { min-height: 2.8rem; min-width: 3.4rem; border-radius: 999px;
+    color: #eff4f7; background: #13212ce8; border-color: #527080; font-weight: 700; box-shadow: 0 6px 18px #0b161f73; }
+.mill3d .mill3d-play-overlay button.mill3d-play { font-size: .98rem; padding: .6rem 1.3rem; min-height: 2.8rem;
+    border-radius: 999px; box-shadow: 0 6px 18px #0b161f73; }
+.mill3d:fullscreen { overflow: auto; border-radius: 0; }
+.mill3d:fullscreen .mill3d-view { height: 78vh; }
 .mill3d-markers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .mill3d .mill3d-markers button { position: absolute; transform: translate(-50%, -100%);
     pointer-events: auto; min-height: 1.9rem; padding: .28rem .5rem; font-size: .75rem;

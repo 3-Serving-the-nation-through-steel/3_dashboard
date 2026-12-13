@@ -20,6 +20,8 @@ _REPLACEMENTS = (
     (re.compile(r"RFbaseline[\w.·]*(?:\s?v0(?:\.\d+)?)?(?:\.csv)?"), "AI 예측 모델"),
     (re.compile(r"공통 모듈"), "공통 자료"),
     (re.compile(r"단위 미기재"), "원본에 단위 없음"),
+    # 3D 그림·버튼은 S1~S5라고 부르므로 DB 문항의 "Stand 2"도 S2로 맞춥니다 (UAT 4차 디자인 검토).
+    (re.compile(r"\bStand\s*([1-5])"), r"S\1"),
     (re.compile(r"EDU-0\d"), lambda match: MATERIAL_NAMES.get(match.group(), "교육 자료")),
 )
 

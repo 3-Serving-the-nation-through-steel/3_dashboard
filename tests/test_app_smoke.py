@@ -33,7 +33,8 @@ def test_new_learner_starts_at_first_step(make_app, tmp_path):
     assert progress and progress[0].startswith("진행 1/")
     assert app.session_state["learn_page"] == MENU_PREVIEW
     locked = [button.label for button in app.sidebar.button if button.disabled]
-    assert MENU_RESULTS in locked
+    # UAT 4차: 잠긴 메뉴에는 자물쇠 표시가 붙습니다.
+    assert f"🔒 {MENU_RESULTS}" in locked
     # 테스트는 외부 PostgreSQL이 아니라 임시 SQLite 기록 DB에 저장해야 합니다.
     assert (tmp_path / "learning_records.db").exists()
     # 저장소 종류 같은 개발용 말은 학습자 화면에 보이지 않습니다.
@@ -136,7 +137,8 @@ def test_post_quiz_alone_does_not_finish_assessment(make_app):
     app.run()
     assert not errors(app)
     locked = [button.label for button in app.sidebar.button if button.disabled]
-    assert MENU_RESULTS in locked
+    # UAT 4차: 잠긴 메뉴에는 자물쇠 표시가 붙습니다.
+    assert f"🔒 {MENU_RESULTS}" in locked
     progress = app.sidebar.get("progress")[0].proto.text
     assert "학습 평가" in progress and not progress.startswith(f"진행 {len(ALL_MENUS)}/")
 
@@ -153,3 +155,44 @@ def test_training_lists_all_four_practice_cases(make_app):
     assert len(choices) == 4 and any("베어링" in c for c in choices) and any("압하율" in c for c in choices)
     progress = app.sidebar.get("progress")[0].proto.text
     assert progress.startswith("진행 ") and f"/{len(ALL_MENUS) - 1}단계" in progress
+
+
+@pytest.mark.parametrize("menu", ALL_MENUS)
+def test_sidebar_guide_for_every_screen(make_app, menu, monkeypatch):
+    """UAT 4차 길라잡이: 모든 화면에서 사이드바에 '이 화면에서 할 일'이 보입니다."""
+    import course
+    monkeypatch.setattr(course.Course, "assessment_finished", lambda self: True)
+    app = start_new_learner(make_app())
+    unlock_all(app)
+    app.session_state["learn_page"] = menu
+    app.run()
+    assert not errors(app)
+    assert any(f"길라잡이 · {menu}" in block.value for block in app.sidebar.markdown)
+
+
+
+def test_locked_next_button_explains_how_to_open(make_app):
+    """UAT 4차 디자인 검토: 꺼진 '다음' 버튼 바로 아래에 여는 조건이 보입니다."""
+    app = start_new_learner(make_app())
+    assert not errors(app)
+    next_button = next(b for b in app.button if b.label.startswith("다음 · "))
+    assert next_button.disabled
+    assert any(c.value.startswith("🔒 ") for c in app.caption)
+
+
+def test_analysis_question_comes_before_3d_and_shows_answer_label(make_app):
+    """UAT 4차 디자인 검토: 비교 문제가 3D보다 먼저 나오고, 비교를 저장한 뒤 '원본 정답'이 뜻 풀이와 함께 보입니다."""
+    from course import MENU_ANALYSIS
+    app = start_new_learner(make_app())
+    unlock_all(app)
+    app.session_state["learn_page"] = MENU_ANALYSIS
+    app.run()
+    assert not errors(app)
+    assert not app.toggle(key="analysis_show_3d").value
+    case_id = app.session_state["analysis_id"]
+    app.session_state["analysis_evidence"] = {case_id: (1, "force", "메모", "확인")}
+    app.run()
+    assert not errors(app)
+    texts = [block.value for block in app.markdown]
+    assert any(text.startswith("원본 정답 · ") for text in texts)
+    assert not any("원본 라벨" in text for text in texts)

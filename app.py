@@ -20,6 +20,7 @@ from screens_assessment import show_assessment_page, show_results
 from screens_cases import show_analysis, show_training
 from screens_learning import show_glossary_page, show_journey, show_normal, show_pre_quiz, show_preview
 from study_session import require_study, save_progress, show_study_controls
+from page_guide import show_page_guide
 from study_tools import show_question_helper
 from trainer_access import active_trainer, trainer_accounts
 from trainer_dashboard import show_trainer_dashboard
@@ -107,14 +108,17 @@ def show_navigation(course):
     required = [menu for menu in menus if menu != MENU_JOURNEY]
     position = required.index(current_step) + 1 if current_step in required else len(required)
     st.sidebar.progress(position / len(required), text=f"진행 {position}/{len(required)}단계 · {current_step}")
-    st.sidebar.caption("각 단계의 확인 활동을 마치면 다음 메뉴가 열립니다.")
+    # 길라잡이: 지금 보고 있는 화면에서 할 일과 다음 메뉴가 열리는 조건 (UAT 4차).
+    show_page_guide(MENU_RESULTS if st.session_state.get("study_view_records") else st.session_state.learn_page)
     lock_hint = f"‘{current_step}’의 확인 활동을 먼저 마쳐 주세요."
     # 메뉴 그룹의 key는 테마에서 다른 사이드바 버튼과 구분하는 데 쓰입니다.
     with st.sidebar.container(key="learning_navigation", gap=None):
         for index, menu in enumerate(menus):
             locked = index > last_unlocked
             st.button(
-                f"{menu} (선택)" if menu == MENU_JOURNEY else menu, key=f"menu_{menu}", width="stretch",
+                # 잠긴 메뉴는 글자색만 흐려서 잠긴 줄 몰랐습니다 (UAT 4차 디자인 검토).
+                ("🔒 " if locked else "") + (f"{menu} (선택)" if menu == MENU_JOURNEY else menu),
+                key=f"menu_{menu}", width="stretch",
                 type="primary" if st.session_state.learn_page == menu else "tertiary",
                 disabled=locked, help=lock_hint if locked else None,
                 on_click=course.change_page, args=(menu,),
@@ -192,18 +196,19 @@ if require_login:
 
 # ── 3. 사이드바 ──
 show_navigation(course)
-show_study_controls(records)
 page = MENU_RESULTS if st.session_state.study_view_records else st.session_state.learn_page
+# UAT 4차: 질문 도우미가 사이드바 맨 아래에 있어 잘 안 보였습니다. 메뉴 바로 아래로 올립니다.
+with st.sidebar:
+    show_question_helper()
+show_study_controls(records)
 if require_login and st.sidebar.button("로그아웃", type="tertiary"):
     st.session_state.role = None
     st.rerun()
-with st.sidebar:
-    show_question_helper()
 scroll_to_top_if_requested()
-if sqlite_mode:
-    st.caption("합성 데이터 · 사후 분류 · 교육용 · 실제 설비 기준 아님 · AI 예측은 참고")
-else:
-    st.caption(f"{source_label(data)} · 합성 사례 {len(course.cases)}건 · 사후 분류 · 교육용 · 실제 설비 기준 아님 · AI 예측은 참고")
+# 모든 화면 맨 위에 있던 "합성 데이터 · 사후 분류 …" 줄은 처음 보는 말이 많아 쉬운 말로 바꿔 맨 아래로 옮깁니다 (UAT 4차).
+data_notice = "교육용으로 만든 합성 데이터예요. 실제 설비 기준이 아니고, AI 예측은 참고용이에요."
+if not sqlite_mode:
+    data_notice = f"{source_label(data)} · 합성 사례 {len(course.cases)}건 · " + data_notice
 if any(case["candidate_status"] == "후보" for case in course.journey_cases.values()):
     st.sidebar.caption("시험 모드 · 후보 사례 포함")
 
@@ -217,6 +222,7 @@ finally:
         save_progress(records)
 
 st.divider()
+st.caption(data_notice)
 st.caption(
     "출처: [철강 제조 흐름 (포스코 뉴스룸)](https://newsroom.posco.com/en/factories-produce-steel-smart-way/) · "
     "[산세 설비 (Primetals Technologies)](https://www.primetals.com/en/portfolio/solutions/processing/pickling-lines/) · "

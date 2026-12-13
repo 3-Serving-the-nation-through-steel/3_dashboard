@@ -23,7 +23,8 @@ def show_preview(course):
         st.info("A~E 코일 학습은 확정 사례가 등록되면 열립니다.")
     if course.normals:
         process_lab.show_process_lab(next(iter(course.normals.values())))
-    course.next_lesson(course.after_preview, check="preview", ready=preview_opened or not course.normals)
+    course.next_lesson(course.after_preview, check="preview", ready=preview_opened or not course.normals,
+                       not_ready="‘냉간압연으로 이동’을 눌러 냉간압연 구역을 먼저 살펴보면 버튼이 켜져요.")
 
 
 def show_pre_quiz(course):
@@ -47,8 +48,8 @@ def show_normal_checklist(progress):
         '<h2 id="normal-checklist-title">학습 체크리스트</h2>'
         '<div class="normal-checklist-progress">'
         f'<label>스탠드 확인 <strong>{n_stands}/5</strong><progress value="{n_stands}" max="5"></progress></label>'
-        f'<label>정상 기준 비교 <strong>{n_vars}/6</strong><progress value="{n_vars}" max="6"></progress></label>'
-        '</div><ul aria-label="정상 기준 비교 항목">' + "".join(variables) + '</ul>'
+        f'<label>수치 확인 <strong>{n_vars}/6</strong><progress value="{n_vars}" max="6"></progress></label>'
+        '</div><ul aria-label="수치 확인 항목">' + "".join(variables) + '</ul>'
         f'<p>{summary}</p></section>'
     )
 
@@ -71,7 +72,9 @@ def show_normal(course):
                 st.info("지금은 정상 기준을 비교할 코일이 없습니다.")
                 course.next_lesson(MENU_GLOSSARY)
                 return
-            case_id = remembered_selectbox("정상 코일 선택", list(normals), key="normal_case")
+            normal_ids = list(normals)
+            case_id = remembered_selectbox("정상 코일 선택", normal_ids, key="normal_case",
+                                           format_func=lambda cid: f"정상 코일 {normal_ids.index(cid) + 1} · {cid}")
             case = normals[case_id]
             course.record_visit(case_id, "A", "B")
             stage = show_normal_mill_viewer(case)
@@ -96,10 +99,9 @@ def show_normal(course):
                 graph(case, variable, stand, course.data["normal_p95"])
             n_stands, n_vars = normal_progress(progress["stands"], progress["variables"])
             done = n_stands == 5 and n_vars == 6
-            if not done:
-                st.caption(f"오른쪽 학습 체크리스트를 모두 채우면 다음으로 넘어갈 수 있어요 "
-                           f"· 스탠드 {n_stands}/5(그림에서 선택) · 수치 {n_vars}/6('다섯 스탠드의 값 비교' 탭에서 선택)")
-            course.next_lesson(MENU_GLOSSARY, check="normal", ready=done)
+            course.next_lesson(MENU_GLOSSARY, check="normal", ready=done,
+                               not_ready=f"학습 체크리스트를 채우면 버튼이 켜져요 · 스탠드 {n_stands}/5(그림에서 선택) "
+                                         f"· 수치 {n_vars}/6('다섯 스탠드의 값 비교' 탭에서 선택)")
         with checklist.container(key="normal_process_checklist"):
             show_normal_checklist(progress)
 

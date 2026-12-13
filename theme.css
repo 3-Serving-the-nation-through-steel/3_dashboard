@@ -926,3 +926,8 @@
 .rw-coil-facts > div { border: 1px solid var(--rw-line-soft); border-radius: 8px; padding: 8px 10px; min-width: 0; }
 .rw-coil-facts dt { font-size: .78rem; color: var(--rw-muted); }
 .rw-coil-facts dd { margin: 2px 0 0; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* UAT 4차 디자인 검토: 문항을 한 줄로 보여 주면서 보기 상자가 너무 길어지지 않게 폭을 맞춥니다. */
+[class*="st-key-course_question_"] {
+    max-width: 48rem;
+}

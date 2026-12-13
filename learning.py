@@ -21,7 +21,7 @@ PRACTICE_CASES = {
 }
 REPORT_PRACTICE_EXAMPLE = (
     "예시 코일의 **S2에서 압연력**을 확인했습니다.",
-    "**관측 110 N, 정상 참고 100 N**으로 관측값이 높았습니다.",
+    "**관측 11.0 MN, 정상 참고 10.0 MN**으로 관측값이 높았습니다.",
     "원인을 판단하려면 추가 자료가 필요합니다. **같은 위치의 압하율을 담당자와 확인하겠습니다.**",
 )
 ASSESSMENT_CASES = {
@@ -51,7 +51,7 @@ RETRAINING = {
     "공정 순서": ("정상 공정 이해", "그림의 입측부터 출측까지 한 번씩 누른 뒤 순서와 작업 롤의 역할을 입으로 설명하세요."),
     "용어 이해": ("공정 용어 사전", "힘을 누르기·당기기·돌리기로 나눠 각각 압연력·장력·토크와 연결하세요. 모터 출력의 단위도 찾아보세요."),
     "정상 비교": ("정상 공정 이해", "같은 제품군과 스탠드의 참고값을 찾고, 압연력과 압하율의 관측값이 각각 더 높은지 낮은지 한 문장으로 설명해 보세요."),
-    "AI 해석": ("대응 훈련", "연습 사례의 AI 예측과 원본 라벨을 두 칸에 따로 적고 오탐·미탐을 설명하세요."),
+    "AI 해석": ("대응 훈련", "연습 사례의 AI 예측과 원본 정답을 두 칸에 따로 적고 오탐·미탐을 설명하세요."),
     "관측 보고": ("대응 훈련", "사례·위치, 관측값·참고값, 판단의 한계·담당자 확인 요청을 세 문장으로 다시 써 보세요."),
 }
 
@@ -174,7 +174,9 @@ def _measurement(case, stand, variable):
 
 def show_observation_numbers(case, stand, variable):
     name, observed, reference, direction = _measurement(case, stand, variable)
-    st.markdown(f"**{case['id']} · 제품군 {case['prod']} · S{stand} · {name}**")
+    # UAT 4차 디자인 검토: 신입에게 의미 없는 코일 번호는 작게 내리고, 무엇을 보는지(위치·수치)를 앞에 둡니다.
+    st.markdown(f"**S{stand} · {name}**")
+    st.caption(f"코일 {case['id']} · 제품군 {case['prod']}")
     left, right = st.columns(2)
     left.metric("관측값", observed)
     right.metric("같은 조건의 정상 참고값", reference)
@@ -291,8 +293,8 @@ def show_report_example():
 
 def show_comparison_calculation():
     with st.expander("편차(%)와 퍼센트포인트(%p) 계산 예시"):
-        st.write("**압연력 관측 110 N, 정상 참고 100 N**")
-        st.html("<p>참고값에 비해 몇 퍼센트 다른지 구하려면 (110 − 100) ÷ 100 × 100 = <strong>+10%</strong>입니다.</p>")
+        st.write("**압연력 관측 11.0 MN, 정상 참고 10.0 MN**")
+        st.html("<p>참고값에 비해 몇 퍼센트 다른지 구하려면 (11.0 − 10.0) ÷ 10.0 × 100 = <strong>+10%</strong>입니다.</p>")
         st.write("**압하율 관측 24%, 정상 참고 20%**")
         st.html("<p>퍼센트로 표시된 두 수치의 차이는 24 − 20 = <strong>+4 퍼센트포인트(%p)</strong>입니다.</p>")
         st.caption("관측값이 참고값보다 낮으면 차이는 음수로 표시합니다.")
@@ -315,7 +317,7 @@ def _case_table(case, stand, variables):
 def _show_ai(case, *, include_outcome=False):
     prediction, label = st.columns(2)
     prediction.markdown(f"**AI 예측**\n\n{'이상' if case['pred'] else '정상'} ({case['p']:.3f})")
-    label.markdown(f"**원본 라벨**\n\n{label_names(case['labels']) if case['labels'] else '정상'}")
+    label.markdown(f"**원본 정답**\n\n{label_names(case['labels']) if case['labels'] else '정상'}")
     st.caption(AI_NOTE)
     if include_outcome:
         st.info(f"두 결과를 비교하면 **{CLASS_NAMES[case['kind']]}**입니다.")
@@ -337,7 +339,7 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None, judged=froz
                     text=f"예비 판단 저장 {len(done)}/{len(available)}건 · 모두 저장하면 사례 문항과 교육 자료가 열려요")
     case_id = remembered_selectbox(
         "판단 연습 사례", available, key="judgment_case",
-        format_func=lambda cid: f"{cid} · {MODULE_NAMES.get(cases[cid].get('module_id'), '사례')}"
+        format_func=lambda cid: f"{MODULE_NAMES.get(cases[cid].get('module_id'), '')} 사례 · 코일 {cid}".lstrip()
                                 + (" ✓ 저장함" if cid in done else ""),
     )
     case = cases[case_id]
@@ -353,7 +355,7 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None, judged=froz
         st.write("**내 판단 근거**")
         st.text(judgments[case_id])
         _show_ai(case, include_outcome=True)
-        st.caption("관측값의 차이, 모델의 분류, 원본 라벨을 각각 구분해 보세요.")
+        st.caption("관측값의 차이, 모델의 분류, 원본 정답을 각각 구분해 보세요.")
         _practice_report(case_id)
         return
     with st.form(f"practice_judgment_{case_id}"):
@@ -365,7 +367,7 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None, judged=froz
         )
         judgment = st.radio(
             "AI 결과를 보기 전 예비 판단", ("정상으로 보임", "이상이 의심됨"), index=None,
-            help="현재 수치에 대한 임시 판단을 저장합니다. 저장한 뒤 AI 예측과 원본 라벨을 비교합니다.",
+            help="현재 수치에 대한 임시 판단을 저장합니다. 저장한 뒤 AI 예측과 원본 정답을 비교합니다.",
         ) if save_judgment else None
         submitted = st.form_submit_button("내 답 확인하고 보고 문장 보기", type="primary")
     if submitted:
@@ -460,7 +462,7 @@ def _assessment_comparison(form, attempt, case):
         st.markdown(
             "1. **비교 조건 맞추기.** 이 앱에서 제품군은 입측·출측 두께, 폭, 입측 항복강도 조건이 같은 코일을 묶은 번호이고, "
             "스탠드는 압연기가 있는 위치입니다. **제품군과 위치가 모두 같은 참고값**을 고릅니다.\n"
-            "2. **한 줄씩 읽기.** 압연력은 강판을 누르는 힘입니다. 관측 90 N, 참고 100 N이면 관측값이 낮습니다. "
+            "2. **한 줄씩 읽기.** 압연력은 강판을 누르는 힘입니다. 관측 9.0 MN, 참고 10.0 MN이면 관측값이 낮습니다. "
             "압하율은 그 위치에서 두께가 줄어든 비율입니다. 관측 24%, 참고 20%이면 관측값이 높습니다.\n"
             "3. **확인한 사실 전달하기.** ‘같은 조건에서 압연력은 낮고 압하율은 높았습니다’라고 전달합니다. "
             "차이의 원인은 관련 수치를 더 확인한 뒤 판단합니다."
@@ -546,7 +548,7 @@ def _second_section(form, attempt, ai_case, stand, variable, save_assessment):
     with st.form(f"assessment_second_{form}"):
         left, right = st.columns(2)
         prediction = left.radio("AI가 내린 판단", ("정상", "이상"), index=None, horizontal=True)
-        label = right.radio("원본 라벨의 판단", ("정상", "이상"), index=None, horizontal=True)
+        label = right.radio("원본 정답의 판단", ("정상", "이상"), index=None, horizontal=True)
         outcome = st.selectbox("두 결과를 비교하면?", tuple(CLASS_NAMES.values()), index=None)
         st.caption("보고에는 **사례·위치**, **두 수치와 변수명**, **더 확인할 자료와 담당자 확인 요청**을 넣어 보세요.")
         report = st.text_area(
@@ -556,7 +558,7 @@ def _second_section(form, attempt, ai_case, stand, variable, save_assessment):
         submitted = st.form_submit_button("최종 답안 제출", type="primary")
     if submitted:
         if None in (prediction, label, outcome) or not report.strip():
-            st.warning("AI와 원본 라벨의 판단을 각각 선택하고 관측 보고를 작성해 주세요.")
+            st.warning("AI와 원본 정답의 판단을 각각 선택하고 관측 보고를 작성해 주세요.")
             return
         response = {"prediction": prediction, "label": label, "outcome": outcome}
         score, required = score_ai_section(response, ai_case)
@@ -585,7 +587,7 @@ def _result(form, attempt):
     else:
         status = "통과" if review["passed"] else "보완 필요"
         st.metric(f"{form}형 · {status}", f"{review['total']}/100점")
-        st.caption("종합 평가 통과 기준 **80점 이상** · AI 예측과 원본 라벨을 각각 구분 · 담당자 확인 요청과 권한 범위 준수")
+        st.caption("종합 평가 통과 기준 **80점 이상** · AI 예측과 원본 정답을 각각 구분 · 담당자 확인 요청과 권한 범위 준수")
         st.table(pd.DataFrame({"항목": GOALS, "받은 점수": review["scores"], "배점": WEIGHTS}))
         st.write("**교육 담당자 피드백**")
         st.text(review["feedback"])
@@ -608,7 +610,7 @@ def show_assessment_submission(form, attempt):
         st.text(attempt["report"])
         answers = attempt.get("ai_answers", {})
         if answers:
-            st.text(f"AI 판단 {answers['prediction']} · 원본 라벨 {answers['label']} · 분류 비교 {answers['outcome']}")
+            st.text(f"AI 판단 {answers['prediction']} · 원본 정답 {answers['label']} · 분류 비교 {answers['outcome']}")
     answers = attempt.get("first_answers")
     if answers:
         with st.expander("공정 순서·용어·수치 비교 답안"):

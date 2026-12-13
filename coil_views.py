@@ -52,7 +52,7 @@ def graph(case, variable, stand, normal_p95):
             pct = sample["pct"]
             deviation = f"정상 참고값 대비 {pct:+.1f}%" if pct else "표시 정밀도에서 편차 0.0%"
             st.write(
-                f"Stand {stand}에서 **관측값 {fmt(variable, sample['val'])}{suffix}**, "
+                f"S{stand}에서 **관측값 {fmt(variable, sample['val'])}{suffix}**, "
                 f"**정상 참고값 {fmt(variable, sample['ref'])}{suffix}** · {deviation}"
             )
         with st.expander("쉬운 예시로 읽기"):

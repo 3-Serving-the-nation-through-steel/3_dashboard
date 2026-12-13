@@ -89,7 +89,7 @@ def label_names(labels):
     parts = [label.removeprefix("Anomaly_") for label in labels]
     return ", ".join(
         ANOMALY_NAMES.get(label.split("_")[0], label)
-        + (f" · Stand {label.rsplit('_', 1)[-1]}" if label.rsplit("_", 1)[-1].isdigit() else "")
+        + (f" · S{label.rsplit('_', 1)[-1]}" if label.rsplit("_", 1)[-1].isdigit() else "")
         for label in parts
     ) or "이상 없음"
 
