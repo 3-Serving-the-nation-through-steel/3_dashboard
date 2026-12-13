@@ -1,5 +1,6 @@
 """사전·사후 문항의 풀이, 제출, 비교 화면."""
 
+from learner_text import plain
 from html import escape
 from random import Random
 import re
@@ -55,17 +56,23 @@ def completion(post_items, responses):
     return {"correct": correct, "total": total, "needed": pass_needed(total), "passed": correct >= pass_needed(total)}
 
 
-def show_completion(post_items, responses):
-    """학습 결과 화면의 수료 판정 (BUG-06)."""
+def show_completion(post_items, responses, steps=None):
+    """학습 결과 화면의 수료 판정 (BUG-06). 평가 3단계를 모두 마친 뒤에만 판정합니다."""
     if not post_items:
         return
     result = completion(post_items, responses)
     needed = pass_needed(len(post_items))
-    rule = f"수료 기준 · 사후 문항 {len(post_items)}개 중 {needed}개({PASS_RATIO:.0%}) 이상 정답"
+    rule = (f"수료 기준 · 학습 평가 {len(steps) if steps else 3}단계를 모두 마치고, "
+            f"사후 문항 {len(post_items)}개 중 {needed}개({PASS_RATIO:.0%}) 이상 정답")
+    done = sum(steps.values()) if steps else 0
     with st.container(border=True, key="completion_result"):
         if responses is None:
             st.metric("수료 판정", "확인 불가")
             st.caption("학습 기록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.")
+        elif steps and done < len(steps):
+            st.metric("수료 판정", f"평가 진행 중 ({done}/{len(steps)})")
+            left = " · ".join(name for name, finished in steps.items() if not finished)
+            st.caption(f"남은 평가 · {left}. 학습 평가에서 모두 마치면 판정합니다.")
         elif result is None:
             st.metric("수료 판정", "판정 전")
             st.caption("학습 평가에서 사후 문항을 제출하면 판정합니다.")
@@ -203,7 +210,7 @@ def _review(items, pre_items, responses):
             st.write(f"사전 내 답 · {pre_answer}")
             st.write(f"사후 내 답 · {_saved_option(item, post)}")
             st.write(f"정답 · {item['options'][item['answer_index']]}")
-            st.caption(item["explanation"])
+            st.caption(plain(item["explanation"]))
 
 
 def _receipt(kind, items, responses, pre_items, next_page, on_next):

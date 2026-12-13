@@ -1,4 +1,6 @@
 """코일 수치, 스탠드 비교 표와 편차 그래프."""
+from html import escape
+
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -16,13 +18,19 @@ def fmt(variable, value):
 def show_coil(case):
     entry, exit_ = case["entry"], case["exit"]
     st.caption(f"사례 {case['id']} · 제품군 {case['prod']}")
-    # 다섯 칸을 한 줄에 두면 좁은 화면에서 값과 이름이 잘려 3개 + 2개 두 줄로 나눕니다.
-    top, bottom = st.columns(3), st.columns(3)
-    top[0].metric("입측 두께", f"{entry['thickness']} mm")
-    top[1].metric("출측 두께", f"{exit_['thickness']} mm")
-    top[2].metric("폭", f"{entry['width']:,} mm")
-    bottom[0].metric("입측 항복강도", f"{entry['ys']:g} MPa", help=PROCESS_TERMS["항복강도"])
-    bottom[1].metric("출측 항복강도", f"{exit_['ys']:g} MPa", help=PROCESS_TERMS["항복강도"])
+    # UAT(광우님): 좁은 칸에서 metric 숫자가 "1,137…"처럼 잘려서, 줄바꿈되는 카드 격자로 보여 줍니다.
+    facts = (
+        ("입측 두께", f"{entry['thickness']} mm", None),
+        ("출측 두께", f"{exit_['thickness']} mm", None),
+        ("폭", f"{entry['width']:,} mm", None),
+        ("입측 항복강도", f"{entry['ys']:g} MPa", PROCESS_TERMS["항복강도"]),
+        ("출측 항복강도", f"{exit_['ys']:g} MPa", PROCESS_TERMS["항복강도"]),
+    )
+    cells = []
+    for name, value, note in facts:
+        title = f' title="{escape(note)}"' if note else ""
+        cells.append(f"<div><dt>{escape(name)}</dt><dd{title}>{escape(value)}</dd></div>")
+    st.html(f'<dl class="rw-coil-facts" aria-label="소재 조건">{"".join(cells)}</dl>')
     if entry["thickness"] > 0:
         reduction = 100 * (entry["thickness"] - exit_["thickness"]) / entry["thickness"]
         st.caption(f"입측에서 출측까지 두께 감소율 {reduction:.1f}% · 입측·출측 두께로 계산")
@@ -40,7 +48,7 @@ def graph(case, variable, stand, normal_p95):
         st.caption(reading)
         if stand is not None:
             sample = case["stands"][stand - 1][variable]
-            suffix = f" {unit}" if unit != "단위 미기재" else ""
+            suffix = f" {unit}" if unit else ""
             pct = sample["pct"]
             deviation = f"정상 참고값 대비 {pct:+.1f}%" if pct else "표시 정밀도에서 편차 0.0%"
             st.write(
@@ -57,7 +65,7 @@ def graph(case, variable, stand, normal_p95):
     band_text = f" 회색 띠는 정상 코일 95%가 들어오는 편차 범위(±{band:.1f}%)입니다." if band else ""
     st.caption("막대는 각 스탠드에서 관측값이 제품군 정상 참고값보다 몇 % 크거나(위) 작은지(아래) 보여 줍니다."
                + band_text + " " + SITE_NOTE)
-    suffix = f" ({unit})" if unit != "단위 미기재" else ""
+    suffix = f" ({unit})" if unit else ""
     values = pd.DataFrame({
         "스탠드": [f"S{i}" for i in range(1, 6)],
         f"관측값{suffix}": [display_value(variable, s[variable]["val"]) for s in case["stands"]],
@@ -127,7 +135,7 @@ def stand_table(case, stand):
     similar = case.get("normal")
     rows = []
     for key, (name, unit) in VARIABLES.items():
-        row = {"변수": name, "단위": "" if unit == "단위 미기재" else unit, "관측값": fmt(key, sample[key]["val"]),
+        row = {"변수": name, "단위": unit or "원본에 없음", "관측값": fmt(key, sample[key]["val"]),
                "제품군 참고값": fmt(key, sample[key]["ref"]),
                "참고값 대비": f"{sample[key]['pct']:+.1f}%"}
         if similar:

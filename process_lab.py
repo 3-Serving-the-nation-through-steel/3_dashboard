@@ -121,10 +121,12 @@ _HTML = """
 """ + "".join(_line_position(item, index) for index, item in enumerate(LINE)) + """
     </div>
     <div class="track-controls">
+      <button type="button" class="prev" aria-label="이전 구간">◀ 이전</button>
       <button type="button" class="play">▶ 재생</button>
-      <button type="button" class="reset">처음으로</button>
-      <progress max="1" value="0" aria-label="시뮬레이션 진행"></progress>
+      <button type="button" class="next" aria-label="다음 구간">다음 ▶</button>
+      <input type="range" class="scrub" min="0" max="1000" step="1" value="0" aria-label="재생 위치 (끌어서 이동)">
       <span class="step-counter"></span>
+      <button type="button" class="reset">처음으로</button>
     </div>
     <div class="stage-readout" aria-live="polite">
       <div><strong class="stage-title"></strong><p class="stage-copy"></p></div>
@@ -230,7 +232,8 @@ small { color: var(--rw-muted); font-size: .73rem; line-height: 1.35; }
 .tension-art::before { content: '←'; } .tension-art::after { content: '→'; }
 .line-point[aria-pressed=true] .tension-art { color: #a0e8d2; letter-spacing: .16em; }
 .track-controls { margin: 12px 0; justify-content: flex-start; }
-.track-controls progress { flex: 1; min-width: 65px; accent-color: var(--rw-accent); }
+.track-controls .scrub { flex: 1; min-width: 90px; accent-color: var(--rw-accent); cursor: pointer; }
+.track-controls .scrub:focus-visible, .track-controls button:focus-visible { outline: 2px solid var(--rw-accent); outline-offset: 2px; }
 .step-counter { color: var(--rw-muted); font-size: .8rem; }
 .stage-readout { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: 14px; background: var(--rw-active); padding: 12px 14px; border-radius: 10px; }
 .stage-title { color: var(--rw-accent); }
@@ -280,7 +283,9 @@ export default function({ parentElement, data, setTriggerValue }) {
     const points = [...root.querySelectorAll('.line-point')];
     const play = get('.play');
     const reset = get('.reset');
-    const progress = get('progress');
+    const scrub = get('.scrub');
+    const prev = get('.prev');
+    const next = get('.next');
     const feed = get('.point-feed');
     const moduleGuide = get('.module-guide');
     const moduleButtons = [...moduleGuide.querySelectorAll('button[data-topic]')];
@@ -290,7 +295,7 @@ export default function({ parentElement, data, setTriggerValue }) {
     const stepDuration = 3800;
     const total = points.length * stepDuration;
     let selected = -1;
-    let elapsed = progress.value * total;
+    let elapsed = scrub.value / 1000 * total;
     let playing = false;
     let started = null;
     let frame;
@@ -306,7 +311,7 @@ export default function({ parentElement, data, setTriggerValue }) {
 
     function paint() {
         const index = Math.min(points.length - 1, Math.floor(elapsed / stepDuration));
-        progress.value = elapsed / total;
+        scrub.value = Math.round(elapsed / total * 1000);
         points[index].style.setProperty('--fill', Math.max(50, (elapsed / stepDuration - index) * 100) + '%');
         feed.style.setProperty('--coil-scale', 1 - elapsed / total * .28);
         points.at(-1).style.setProperty('--coil-scale', .57 + elapsed / total * .43);
@@ -317,7 +322,10 @@ export default function({ parentElement, data, setTriggerValue }) {
             point.setAttribute('aria-pressed', String(i === index));
         });
         const [title, copy, label, value] = data.steps[index];
-        get('.step-counter').textContent = (index + 1) + ' / ' + points.length;
+        get('.step-counter').textContent = '[' + (index + 1) + '/' + points.length + ']';
+        scrub.setAttribute('aria-valuetext', (index + 1) + '/' + points.length + ' 구간 · ' + data.steps[index][0]);
+        prev.disabled = index === 0;
+        next.disabled = index === points.length - 1;
         get('.stage-title').textContent = title;
         setEmphasizedText(get('.stage-copy'), copy);
         get('.stage-fact span').textContent = label;
@@ -366,6 +374,21 @@ export default function({ parentElement, data, setTriggerValue }) {
         syncPlayer();
     };
     reset.onclick = () => { pause(); elapsed = 0; paint(); syncPlayer(); };
+    // UAT(정훈님): 재생 바를 끌어서 옮기고, 구간 단위로 다시 보거나 건너뛸 수 있게 합니다.
+    const jump = step => {
+        pause();
+        elapsed = Math.max(0, Math.min(points.length - 1, step)) * stepDuration;
+        paint();
+        syncPlayer();
+    };
+    prev.onclick = () => jump(selected - 1);
+    next.onclick = () => jump(selected + 1);
+    scrub.oninput = () => {
+        pause();
+        elapsed = Math.min(total - 1, scrub.value / 1000 * total);
+        paint();
+        syncPlayer();
+    };
     points.forEach((point, i) => {
         point.style.setProperty('--strip-height', data.strip[i] + 'px');
         point.onclick = () => { pause(); elapsed = i * stepDuration; paint(); syncPlayer(); };

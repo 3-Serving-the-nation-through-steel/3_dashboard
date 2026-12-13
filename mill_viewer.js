@@ -525,7 +525,7 @@ export default function({parentElement, data, setStateValue}) {
                 viewPitch = mix(move.pitch,widePitch,t);
                 viewZoom = mix(move.zoom,1,t);
                 anchor = exhibitOrigin(factoryLocations.length-1);
-                showRouteStatus(t === 1 ? "포항제철소 3D 전경" : "포항제철소 전경으로 돌아가는 중");
+                showRouteStatus(t === 1 ? "제철소 3D 모형 (교육용)" : "제철소 전경으로 돌아가는 중");
             } else {
                 if (selected !== coldStation) select(coldStation);
                 approach = ease((elapsed-returnTime-overviewTime)/zoomTime);

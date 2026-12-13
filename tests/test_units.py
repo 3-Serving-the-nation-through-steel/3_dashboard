@@ -95,3 +95,30 @@ def test_record_reads_are_reused_until_something_is_saved(tmp_path, monkeypatch)
     item = course_quiz_items(BASE / "service.db")[0]
     learner.save_quiz([item], [item["answer_index"]])
     assert learner.quiz_answers() == {item["quiz_id"]: 1}   # 저장 뒤에는 새로 읽음
+
+
+def test_checkpoint_pools_are_well_formed():
+    """UAT(정훈님): 단계마다 확인 문제 묶음에서 하나를 냅니다. 정답 번호가 보기 안에 있고 보기가 겹치지 않아야 합니다."""
+    from study_tools import _CHECKPOINTS
+
+    for key, pool in _CHECKPOINTS.items():
+        assert len(pool) >= 3, key
+        for question, options, correct, explanation in pool:
+            assert 0 <= correct < len(options) and len(set(options)) == len(options), question
+            assert explanation
+
+
+def test_learner_text_hides_internal_names():
+    """UAT(광우님): 교육 자료 본문과 문항 해설에 EDU-00, RFbaseline, 평가 B, 공통 모듈 같은 내부 코드명이 보이지 않습니다."""
+    import re
+    import sqlite3
+    from db_bridge import BASE
+    from learner_text import material_body, plain
+
+    internal = re.compile(r"EDU-\d|RFbaseline|평가 [AB]\b|공통 모듈|단위 미기재|SHA256|quiz\.csv")
+    with sqlite3.connect((BASE / "service.db").resolve().as_uri() + "?mode=ro", uri=True) as db:
+        for (text,) in db.execute("SELECT explanation FROM quiz_item"):
+            assert not internal.search(plain(text)), text
+        for (body,) in db.execute("SELECT body_md FROM edu_content"):
+            assert not internal.search(material_body(body))
+    assert plain("같은 데이터(평가 A)에서는") == "같은 데이터에서는"

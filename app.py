@@ -111,7 +111,7 @@ def show_navigation(course):
         for index, menu in enumerate(menus):
             locked = index > last_unlocked
             st.button(
-                menu, key=f"menu_{menu}", width="stretch",
+                f"{menu} (선택)" if menu == MENU_JOURNEY else menu, key=f"menu_{menu}", width="stretch",
                 type="primary" if st.session_state.learn_page == menu else "tertiary",
                 disabled=locked, help=lock_hint if locked else None,
                 on_click=course.change_page, args=(menu,),
@@ -140,6 +140,7 @@ def scroll_to_top_if_requested():
 st.set_page_config(page_title="ROLL WATCH | 냉간압연 공정 학습", layout="wide", page_icon="🏭")
 st.html(Path(__file__).with_name("theme.css"))
 st.html(Path(__file__).with_name("theme_picker.html"), unsafe_allow_javascript=True)
+st.html(Path(__file__).with_name("radio_names.html"), unsafe_allow_javascript=True)
 require_login = getenv("ROLL_WATCH_REQUIRE_LOGIN") == "1"
 service_path = DB_DIRECTORY / "service.db"
 # 테스트는 ROLL_WATCH_RECORDS_DB로 임시 기록 DB를 지정합니다.

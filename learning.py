@@ -162,7 +162,7 @@ COMPARISON_CONCLUSION = "두 수치의 차이를 기록하고 같은 위치의 �
 def _measurement(case, stand, variable):
     point = case["stands"][stand - 1][variable]
     name, unit = VARIABLES[variable]
-    suffix = "" if unit == "단위 미기재" else f" {unit}"
+    suffix = f" {unit}" if unit else ""
     observed = _variable_text(variable, point["val"])
     reference = _variable_text(variable, point["ref"])
     if observed == reference:
@@ -211,7 +211,7 @@ def _show_similar_coil_comparison(case, stand, variable, name, observed):
     st.caption(f"유사 정상 코일 {normal['id']} · 제품군 {case['prod']} · S{stand} · {name}")
     matched = normal["stands"][stand - 1][variable]
     unit = VARIABLES[variable][1]
-    suffix = "" if unit == "단위 미기재" else f" {unit}"
+    suffix = f" {unit}" if unit else ""
     matched_text = "미제공" if matched is None else _variable_text(variable, matched) + suffix
     current_column, normal_column = st.columns(2)
     current_column.metric("이 코일 관측값", observed)
@@ -237,7 +237,7 @@ def show_analysis_question(case, stand, variable, *, show_coil):
             if selected is None:
                 st.warning("관측값과 정상 참고값의 비교 결과를 선택해 주세요.")
             elif selected != direction:
-                st.warning(f"왼쪽 관측값 {observed}과 오른쪽 참고값 {reference}을 다시 비교해 보세요.")
+                st.warning(f"왼쪽 관측값({observed})과 오른쪽 참고값({reference})을 다시 비교해 보세요.")
             else:
                 reviews[case_id] = (stand, variable, 1)
                 st.rerun()
@@ -304,7 +304,7 @@ def _case_table(case, stand, variables):
     sample = case["stands"][stand - 1]
     st.table(pd.DataFrame([
         {
-            "변수": VARIABLES[variable][0], "단위": VARIABLES[variable][1],
+            "변수": VARIABLES[variable][0], "단위": VARIABLES[variable][1] or "원본에 없음",
             "관측값": _variable_text(variable, sample[variable]["val"]),
             "정상 참고값": _variable_text(variable, sample[variable]["ref"]),
         }
@@ -356,7 +356,7 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None):
         submitted = st.form_submit_button("내 답 확인하고 보고 문장 보기", type="primary")
     if submitted:
         if chosen != direction:
-            st.warning(f"관측 {observed}과 정상 참고 {reference} 중 어느 쪽이 큰지 확인해 보세요.")
+            st.warning(f"관측값({observed})과 정상 참고값({reference}) 중 어느 쪽이 큰지 확인해 보세요.")
         elif action != SAFE_NEXT:
             st.warning("비교표로 확인한 사실을 전달하고, 관련 변수와 추가 자료를 담당자와 확인해 보세요.")
         elif save_judgment and judgment is None:

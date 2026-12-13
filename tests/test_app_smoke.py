@@ -41,7 +41,10 @@ def test_new_learner_starts_at_first_step(make_app, tmp_path):
 
 
 @pytest.mark.parametrize("menu", ALL_MENUS)
-def test_each_screen_renders(make_app, menu):
+def test_each_screen_renders(make_app, menu, monkeypatch):
+    import course
+    # 평가 3단계(사후, 사례, 종합 평가)를 실제로 다 풀지 않고 학습 결과 화면을 엽니다.
+    monkeypatch.setattr(course.Course, "assessment_finished", lambda self: True)
     app = start_new_learner(make_app())
     unlock_all(app)
     app.session_state["learn_page"] = menu
@@ -102,7 +105,7 @@ def test_trainer_sees_education_effect(make_app, tmp_path, monkeypatch):
     assert store.backend_label == "로컬 SQLite"
     learner = store.issue_session("효과시험")
     items = course_quiz_items(BASE / "service.db")
-    for kind, right in (("사전", 3), ("사후", 8)):
+    for kind, right in (("사전", 3), ("사후", 8)):  # 사례 문항과 종합 평가는 아직 안 함
         chosen = [item for item in items if item["quiz_kind"] == kind]
         answers = [item["answer_index"] if n < right else (item["answer_index"] + 1) % len(item["options"])
                    for n, item in enumerate(chosen)]
@@ -114,4 +117,25 @@ def test_trainer_sees_education_effect(make_app, tmp_path, monkeypatch):
     metrics = {metric.label: metric.value for metric in app.metric}
     assert metrics["사전·사후 모두 제출"] == "1명"
     assert metrics["사전 평균"] == "3.0/10" and metrics["사후 평균"] == "8.0/10"
+    # 평가 3단계를 다 마치지 않았으므로 아직 수료율에 들어가지 않습니다.
+    assert metrics["수료율"] == "—"
+
+    cases = [item for item in items if item["quiz_kind"] == "사례"]
+    learner.save_quiz(cases, [item["answer_index"] for item in cases])
+    learner.save_assessment("A", {"report": {"score": 1}})
+    app.run()
+    metrics = {metric.label: metric.value for metric in app.metric}
     assert metrics["수료율"] == "100%"
+
+
+def test_post_quiz_alone_does_not_finish_assessment(make_app):
+    """UAT(광우님): 사후 문항만 내도 9/9단계, 수료로 보이던 문제. 종합 평가까지 마쳐야 학습 결과가 열립니다."""
+    app = start_new_learner(make_app())
+    unlock_all(app)          # 사후 문항 제출(db_course_complete)까지만 한 상태
+    app.session_state["learn_page"] = "학습 평가"
+    app.run()
+    assert not errors(app)
+    locked = [button.label for button in app.sidebar.button if button.disabled]
+    assert MENU_RESULTS in locked
+    progress = app.sidebar.get("progress")[0].proto.text
+    assert "학습 평가" in progress and not progress.startswith(f"진행 {len(ALL_MENUS)}/")

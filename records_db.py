@@ -275,11 +275,11 @@ class StudyRecords:
         return roster
 
     def training_quiz_answers(self, groups):
-        """담당 범위 학습자의 사전·사후 응답. (학습자, 문항, 정답 여부) 목록입니다."""
+        """담당 범위 학습자의 사전·사후·사례 응답. (학습자, 문항, 정답 여부) 목록입니다."""
         with self._transaction() as session:
             return session.execute(text(f"""
                 SELECT session_key, quiz_id, is_correct FROM quiz_answer
-                WHERE quiz_kind IN ('사전', '사후') AND session_key IN ({TRAINING_SESSION_IDS})
+                WHERE quiz_kind IN ('사전', '사후', '사례') AND session_key IN ({TRAINING_SESSION_IDS})
             """).bindparams(TRAINING_GROUPS_PARAM), _training_scope_params(groups)).all()
 
     def save_assessment_review(self, groups, learner_key, form, original, graded):

@@ -109,6 +109,10 @@ def show_glossary_page(course):
     st.write("용어를 검색하거나, 그림에서 소재와 설비가 어떻게 움직이는지 비교해 보세요.")
     show_glossary()
     course.next_lesson(MENU_JOURNEY if course.journey_enabled else MENU_ANALYSIS, check="glossary")
+    if course.journey_enabled:
+        # UAT(광우님): 확인 문제를 맞히면 5·6단계가 함께 열리는 것이 의도인지 헷갈린다는 의견이 있어 안내합니다.
+        st.caption(f"‘{MENU_JOURNEY}’은 선택 학습이에요. 확인 문제를 맞히면 ‘{MENU_ANALYSIS}’도 함께 열려서 "
+                   "바로 넘어가도 돼요.")
 
 
 def show_journey(course):

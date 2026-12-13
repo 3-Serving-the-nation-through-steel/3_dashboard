@@ -79,6 +79,7 @@ class Course:
         self.normals = {k: c for k, c in self.practice_cases.items() if not c["labels"] and not c["pred"]}
         self.pre_items = [item for item in data.get("approved_quiz", ()) if item["quiz_kind"] == "사전"]
         self.post_items = [item for item in data.get("approved_quiz", ()) if item["quiz_kind"] == "사후"]
+        self.case_items = [item for item in data.get("approved_quiz", ()) if item["quiz_kind"] == "사례"]
         self.menus = build_menus(bool(self.pre_items), self.journey_enabled)
         self.course_responses = {}
 
@@ -106,10 +107,35 @@ class Course:
             MENU_JOURNEY: checks.get("glossary"),
             MENU_ANALYSIS: state.get("analysis_evidence") or not self.analysis_cases,
             MENU_TRAINING: state.get("practice_judgments") or state.get("reports") or not self.practice_cases,
-            MENU_ASSESSMENT: (course_quiz_complete(self.post_items, self.course_responses)
-                              or state.get("db_course_complete")
-                              or any("report" in attempt for attempt in attempts)),
+            # 학습 평가는 사후 문항, 사례 문항, 종합 평가를 모두 마쳐야 완료입니다 (UAT: 사후만 내도 9/9가 되던 문제).
+            MENU_ASSESSMENT: self.assessment_finished(),
         }
+
+    @property
+    def assessment_flow(self):
+        """사후 → 사례 → 종합 평가 3단계 흐름을 쓰는지. 기록 DB와 검토된 문항이 있을 때만 씁니다."""
+        return bool(self.local_study and self.data.get("approved_quiz"))
+
+    def assessment_steps(self):
+        """평가 단계별 완료 여부. 예: {"사후 문항": True, "사례 문항": False, "종합 평가 (A·B형)": False}"""
+        attempts = st.session_state.get("learning_attempts", {}).values()
+        steps = {}
+        if self.assessment_flow and self.post_items:
+            steps["사후 문항"] = course_quiz_complete(self.post_items, self.course_responses)
+        if self.assessment_flow and self.case_items:
+            try:
+                answered = self.local_study.quiz_answers()
+            except RecordsError:
+                logger.exception("사례 문항 답안 조회 실패")
+                answered = {}
+            steps["사례 문항"] = all(item["quiz_id"] in answered for item in self.case_items)
+        steps["종합 평가 (A·B형)"] = any("report" in attempt for attempt in attempts)
+        return steps
+
+    def assessment_finished(self):
+        # 종합 평가(상태값)부터 봐서, 끝나지 않았으면 기록 DB를 읽지 않습니다.
+        attempts = st.session_state.get("learning_attempts", {}).values()
+        return any("report" in attempt for attempt in attempts) and all(self.assessment_steps().values())
 
     def unlocked_step(self):
         return first_locked(self.menus, self.gates())

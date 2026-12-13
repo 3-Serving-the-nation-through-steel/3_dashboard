@@ -1,4 +1,5 @@
 """A–E learning screens linked by the selected service-db case."""
+from learner_text import material_body, material_title, plain
 from html import escape
 from math import isfinite
 import sqlite3
@@ -167,7 +168,7 @@ def _units(variable, value):
         "tension_in": (.001, "kN"), "tension_out": (.001, "kN"),
         "work_roll_diam": (1, "mm"), "work_roll_mileage": (1, "원본 단위"),
     }.get(variable, (1, VARIABLES[variable][1] if variable in VARIABLES else ""))
-    unit = "" if unit == "단위 미기재" else unit
+    unit = unit or ""
     return (round(value * scale, 3) if value is not None else None), unit
 
 
@@ -265,7 +266,7 @@ def _explore(case, local, show_coil, show_diagram, focus):
         meaning = VARIABLE_GUIDE[variable][0].partition(". ")[0].rstrip(".")
         st.caption(f"{meaning}. 막대 하나는 이 코일이 스탠드 한 곳을 지날 때의 관측값입니다.")
         if point != stand:
-            st.caption(f"그림은 {label}을 보여주고, 그래프는 마지막으로 고른 S{stand}를 강조합니다.")
+            st.caption(f"그림은 {josa(label, '을', '를')} 보여주고, 그래프는 마지막으로 고른 S{stand} 위치를 강조합니다.")
         chart_panel = st.container()
         widget_key = f"journey_b_variable_{case_id}"
 
@@ -459,7 +460,7 @@ def _compare(case, local, path, focus):
         st.markdown("#### AI 예측과 원본 라벨")
         st.markdown(f"**{prediction}** · 원본 라벨 **{truth}**")
         st.write(f"분류 결과 {CLASS_NAMES[case['kind']]} · AI 이상 점수 {case['p']:.{score_digits}f}")
-        st.caption(f"{case['model']} · 평가 {scheme} · 임계값 {threshold:.{threshold_digits}f}",
+        st.caption(f"AI 예측 모델 · 판정 기준 {threshold:.{threshold_digits}f}",
                    help=f"저장된 예측의 판정 임계값은 {threshold:.6f}입니다.")
         st.caption(AI_NOTE)
     if case["kind"] in ("FP", "FN"):
@@ -483,18 +484,18 @@ def _materials(case, local, path, guided):
         _buttons(3, "사례 문항 풀기 →")
     locked_ids = [case_id for case_id in guided if not local.has_judgment(case_id)] if published else []
     for item in documents:
-        with st.expander(f"{item['content_id']} v{item['version']} · {item['title']}",
+        with st.expander(f"{material_title(item)} · v{item['version']}",
                          expanded=bool(item["body_md"]) and item["content_id"] != "EDU-00"):
             st.caption(f"자료 {item['review_status']} · 연결 {item['mapping_status']} · 현장 승인 {item['site_approval']}")
             if item["reviewer"]:
                 st.caption(f"검토 {item['reviewer']} · {item['reviewed_at']}")
             if item["body_md"]:
                 visible = [line for line in item["body_md"].splitlines() if not any(case_id in line for case_id in locked_ids)]
-                st.markdown("\n".join(visible))
+                st.markdown(material_body("\n".join(visible)))
             else:
                 st.info("자료와 연결의 교육 검토가 끝나면 본문이 열립니다.")
             if item["source_ref"]:
-                st.caption(f"자료 출처 · {item['source_ref']}")
+                st.caption(f"자료 출처 · {plain(item['source_ref'])}")
     if published:
         _buttons(3, "사례 문항 풀기 →")
 
@@ -562,7 +563,7 @@ def _evaluate(case, local, all_quiz, next_lesson=None):
             st.markdown(f"**{item['question']}**")
             answer = item["options"][item["answer_index"]]
             st.write(f"정답 · {answer}" if answer_map[item["quiz_id"]] else f"오답 · 정답은 {answer}")
-            st.caption(item["explanation"])
+            st.caption(plain(item["explanation"]))
         with st.expander("내 학습 코드"):
             st.caption("이 학습 기록을 나중에 다시 열 때 사용합니다.")
             st.code(format_code(st.session_state.study_access_code), language=None)
