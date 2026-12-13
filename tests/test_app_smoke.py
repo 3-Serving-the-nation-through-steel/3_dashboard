@@ -33,7 +33,8 @@ def test_new_learner_starts_at_first_step(make_app, tmp_path):
     assert progress and progress[0].startswith("진행 1/")
     assert app.session_state["learn_page"] == MENU_PREVIEW
     locked = [button.label for button in app.sidebar.button if button.disabled]
-    assert MENU_RESULTS in locked
+    # UAT 4차: 잠긴 메뉴에는 자물쇠 표시가 붙습니다.
+    assert f"🔒 {MENU_RESULTS}" in locked
     # 테스트는 외부 PostgreSQL이 아니라 임시 SQLite 기록 DB에 저장해야 합니다.
     assert (tmp_path / "learning_records.db").exists()
     # 저장소 종류 같은 개발용 말은 학습자 화면에 보이지 않습니다.
@@ -136,7 +137,8 @@ def test_post_quiz_alone_does_not_finish_assessment(make_app):
     app.run()
     assert not errors(app)
     locked = [button.label for button in app.sidebar.button if button.disabled]
-    assert MENU_RESULTS in locked
+    # UAT 4차: 잠긴 메뉴에는 자물쇠 표시가 붙습니다.
+    assert f"🔒 {MENU_RESULTS}" in locked
     progress = app.sidebar.get("progress")[0].proto.text
     assert "학습 평가" in progress and not progress.startswith(f"진행 {len(ALL_MENUS)}/")
 
@@ -166,3 +168,13 @@ def test_sidebar_guide_for_every_screen(make_app, menu, monkeypatch):
     app.run()
     assert not errors(app)
     assert any(f"길라잡이 · {menu}" in block.value for block in app.sidebar.markdown)
+
+
+
+def test_locked_next_button_explains_how_to_open(make_app):
+    """UAT 4차 디자인 검토: 꺼진 '다음' 버튼 바로 아래에 여는 조건이 보입니다."""
+    app = start_new_learner(make_app())
+    assert not errors(app)
+    next_button = next(b for b in app.button if b.label.startswith("다음 · "))
+    assert next_button.disabled
+    assert any(c.value.startswith("🔒 ") for c in app.caption)

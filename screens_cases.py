@@ -33,7 +33,8 @@ def show_analysis(course):
         products = sorted({item["prod"] for item in analysis_cases.values()})
         product = remembered_selectbox("제품군 필터", ["전체", *products], key="analysis_product")
     options = [key for key, item in analysis_cases.items() if product == "전체" or item["prod"] == product]
-    case = analysis_cases[remembered_selectbox("코일 사례", options, key="analysis_id")]
+    case = analysis_cases[remembered_selectbox("코일 사례", options, key="analysis_id",
+                                               format_func=lambda cid: f"코일 {options.index(cid) + 1} · {cid}")]
     course.record_visit(case["id"], "A", "B")
     focus_stand, focus_var, deviation = focus_observation(case, data["normal_p95"])
     show_mill_viewer(case, focus_stand, focus_var)
@@ -66,12 +67,12 @@ def show_analysis(course):
         show_coil(case)
         st.caption(f"유사 정상 코일 · {case['normal']['id']}" if case.get("normal") else "유사 정상 코일 미제공")
         selected_stand = st.radio("스탠드", range(1, 6), index=focus_stand - 1, horizontal=True,
-                                  format_func=lambda x: f"Stand {x}", key=f"analysis_stand_{case['id']}")
+                                  format_func=lambda x: f"S{x}", key=f"analysis_stand_{case['id']}")
         variable = st.selectbox("비교 변수", list(VARIABLES), index=list(VARIABLES).index(focus_var),
                                 format_func=lambda x: VARIABLES[x][0], key=f"analysis_var_{case['id']}")
         stand_table(case, selected_stand)
         graph(case, variable, selected_stand, data["normal_p95"])
-    course.next_lesson(MENU_TRAINING)
+    course.next_lesson(MENU_TRAINING, emphasis=False)
 
 
 @st.dialog("신입사원 대응 가이드", width="large")
@@ -112,8 +113,8 @@ def show_db_materials(course):
         st.caption("DB 교육 콘텐츠는 검토 통과 후 공개됩니다.")
         return
     if not course.db_course_ready():
-        st.info(course.practice_notice("검토된 교육 자료가 열립니다.")
-                + " 전동기 자료에는 판단 연습 사례의 해설이 들어 있습니다.")
+        course.lock_notice(course.practice_notice("검토된 교육 자료가 열립니다.")
+                           + " 전동기 자료에는 판단 연습 사례의 해설이 들어 있습니다.")
         return
     st.subheader("검토된 교육 자료")
     for item in materials:
@@ -126,7 +127,7 @@ def show_db_materials(course):
 
 def show_training(course):
     cases, analysis_cases, local_study = course.cases, course.analysis_cases, course.local_study
-    st.title("신입사원 대응 훈련")
+    st.title("대응 훈련")
     # UAT 3차: 사례 문항은 판단 연습 4건(전동기, 베어링, 작업 롤, 압하율)을 모두 저장해야 열리는데,
     # 여기에는 전동기 1건만 보여서 선택 학습(A~E)을 하지 않으면 끝낼 수 없었습니다. 4건을 모두 보여 줍니다.
     picks = course.data.get("guided_cases")
@@ -144,7 +145,7 @@ def show_training(course):
     )
     if local_study:
         show_db_materials(course)
-    course.next_lesson(MENU_ASSESSMENT)
+    course.next_lesson(MENU_ASSESSMENT, emphasis=False)
     if not analysis_cases:
         return
     with st.expander("다른 코일로 관측 보고 연습"):

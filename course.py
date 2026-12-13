@@ -147,13 +147,22 @@ class Course:
             st.session_state.study_view_records = False
             st.session_state.scroll_to_page_top = True
 
-    def next_lesson(self, label, *, check=None, ready=True):
+    def next_lesson(self, label, *, check=None, ready=True, emphasis=True, not_ready=None):
+        """다음 메뉴 버튼. 꺼져 있으면 바로 아래에 여는 조건을 적습니다 (UAT 4차 디자인 검토).
+
+        emphasis=False는 그 화면에 먼저 누를 버튼(제출 등)이 따로 있을 때 씁니다. 진한 버튼은 화면에 하나만 둡니다.
+        """
         index = self.menus.index(label)
         unlocked = self.unlocked_step()
         title = f"다음 · {label}"
+        kind = "primary" if emphasis else "secondary"
         checks = st.session_state.get("dashboard_checkpoints", {})
         if check and not checks.get(check) and index == unlocked + 1:
-            if st.button(title, type="primary", disabled=not ready):
+            if not ready:
+                st.button(title, type=kind, disabled=True)
+                self._locked_reason(not_ready)
+                return
+            if st.button(title, type=kind):
                 def complete_checkpoint(explanation):
                     st.session_state.setdefault("dashboard_checkpoints", {})[check] = True
                     self.change_page(label)
@@ -161,7 +170,22 @@ class Course:
 
                 checkpoint(check, complete_checkpoint)
             return
-        st.button(title, type="primary", disabled=index > unlocked, on_click=self.change_page, args=(label,))
+        st.button(title, type=kind, disabled=index > unlocked, on_click=self.change_page, args=(label,))
+        if index > unlocked:
+            self._locked_reason()
+
+    @staticmethod
+    def _locked_reason(reason=None):
+        from page_guide import PAGE_GUIDES  # page_guide가 course를 불러서 여기서 늦게 불러옵니다.
+        unlock = reason or PAGE_GUIDES.get(st.session_state.get("learn_page"), ((), None))[1]
+        if unlock:
+            st.caption(f"🔒 {unlock}")
+
+    @staticmethod
+    def lock_notice(text):
+        """잠긴 내용 안내. 다른 안내 상자와 같은 모양으로 보여 줍니다 (대응 훈련만 파란 상자였음)."""
+        with st.container(border=True):
+            st.markdown(f"🔒 {text}")
 
     # ── 기록 DB ──
     def record_visit(self, case_id, *screens):

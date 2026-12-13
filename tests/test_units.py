@@ -70,7 +70,7 @@ def test_josa_and_label_names_read_naturally():
     assert josa("‘다음 · 사전 문항’", "을", "를") == "‘다음 · 사전 문항’을"
     assert josa("롤 간격", "은", "는") == "롤 간격은"
     assert josa("토크", "은", "는") == "토크는"
-    assert label_names(["Anomaly_Electric_2"]) == "전동기 이상 · Stand 2"
+    assert label_names(["Anomaly_Electric_2"]) == "전동기 이상 · S2"
 
 
 def test_record_reads_are_reused_until_something_is_saved(tmp_path, monkeypatch):

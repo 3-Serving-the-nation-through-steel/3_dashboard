@@ -14,7 +14,7 @@ PAGE_GUIDES = {
     MENU_PREVIEW: (
         ("제철소 3D 모형에서 **냉간압연으로 이동**을 눌러요.",
          "**▶ 공정 재생**으로 강판이 얇아지는 과정을 봐요."),
-        "아래 ‘다음’ 버튼의 확인 문제를 맞히면 다음 메뉴가 열려요.",
+        "‘다음’ 버튼을 누르고 확인 문제를 맞히면 다음 메뉴가 열려요.",
     ),
     MENU_PRE_QUIZ: (
         ("배우기 전에 지금 아는 만큼 답해요.",
@@ -58,6 +58,9 @@ PAGE_GUIDES = {
 }
 
 
+PAGES_WITH_TASK_BOX = {MENU_PREVIEW, MENU_JOURNEY}
+
+
 def show_page_guide(page):
     guide = PAGE_GUIDES.get(page)
     if guide is None:
@@ -65,6 +68,8 @@ def show_page_guide(page):
     tasks, unlock = guide
     with st.sidebar.container(border=True, key="page_guide"):
         st.markdown(f"**길라잡이 · {page}**")
-        st.markdown("\n".join(f"- {task}" for task in tasks))
+        # 본문에 '지금 할 일' 상자가 있는 화면은 같은 말을 되풀이하지 않고 여는 조건만 보여 줍니다.
+        if page not in PAGES_WITH_TASK_BOX:
+            st.markdown("\n".join(f"- {task}" for task in tasks))
         if unlock:
             st.caption(unlock)

@@ -15,7 +15,7 @@ from app_logging import get_logger
 logger = get_logger("course_quiz")
 
 
-_HIGHLIGHTS = re.compile(r"(Stand\s+[1-5]\b)|(?<![\w.])[+\-−]?\d+(?:\.\d+)?(?:%|배|\s?mm)?")
+_HIGHLIGHTS = re.compile(r"((?<![\w.])S[1-5](?!\d))|(?<![\w.])[+\-−]?\d+(?:\.\d+)?(?:%|배|\s?mm)?")
 _OPTION_NUMBERS = "①②③④⑤⑥⑦⑧⑨⑩"
 _RESPONSES_TTL = 30
 
@@ -86,6 +86,7 @@ def show_completion(post_items, responses, steps=None):
 def _stem(question):
     parts = []
     cursor = 0
+    question = plain(question)
     for match in _HIGHLIGHTS.finditer(question):
         parts.append(escape(question[cursor:match.start()]))
         tone = "stand" if match.group(1) else "value"
@@ -115,7 +116,7 @@ def _question(item, number, kind, anchor, session_key, selected, locked, skipped
         st.radio(
             f"{number}번 문항", option_order, index=position.get(selected), label_visibility="collapsed",
             width="stretch", disabled=locked, key=widget_key,
-            format_func=lambda i: f"{_OPTION_NUMBERS[position[i]]}  {item['options'][i]}",
+            format_func=lambda i: f"{_OPTION_NUMBERS[position[i]]}  {plain(item['options'][i])}",
             on_change=_store_choice, args=(kind, quiz_id, widget_key),
         )
 
@@ -276,14 +277,12 @@ def show_course_quiz(kind, items, responses, records, *, pre_items=(), next_page
                 f'<header class="course-quiz-heading"><span>{kind} 문항 1~{len(items)}번</span>'
                 '<strong>냉간압연 공정 데이터 해석</strong></header>'
             )
-            columns = st.columns(2, gap="large")
-            split = (len(items) + 1) // 2
+            # 두 칸으로 나누면 눈이 1 → 6 → 2 → 7 순서로 움직여서 한 줄로 1~10번을 차례로 보여 줍니다 (UAT 4차 디자인 검토).
             for number, (item, selected) in enumerate(zip(items, choices, strict=True), 1):
-                with columns[number > split]:
-                    _question(
-                        item, number, kind, anchor, records.session_key, selected,
-                        item["quiz_id"] in responses, selected is None and number < last_answered,
-                    )
+                _question(
+                    item, number, kind, anchor, records.session_key, selected,
+                    item["quiz_id"] in responses, selected is None and number < last_answered,
+                )
         with st.container(border=True, key="course_quiz_actions"):
             if missing:
                 remaining = " ".join(f'<a href="#{anchor}-{n}">{n}번</a>' for n in missing)

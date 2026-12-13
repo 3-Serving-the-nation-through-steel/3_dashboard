@@ -21,7 +21,7 @@ PRACTICE_CASES = {
 }
 REPORT_PRACTICE_EXAMPLE = (
     "예시 코일의 **S2에서 압연력**을 확인했습니다.",
-    "**관측 110 N, 정상 참고 100 N**으로 관측값이 높았습니다.",
+    "**관측 11.0 MN, 정상 참고 10.0 MN**으로 관측값이 높았습니다.",
     "원인을 판단하려면 추가 자료가 필요합니다. **같은 위치의 압하율을 담당자와 확인하겠습니다.**",
 )
 ASSESSMENT_CASES = {
@@ -174,7 +174,9 @@ def _measurement(case, stand, variable):
 
 def show_observation_numbers(case, stand, variable):
     name, observed, reference, direction = _measurement(case, stand, variable)
-    st.markdown(f"**{case['id']} · 제품군 {case['prod']} · S{stand} · {name}**")
+    # UAT 4차 디자인 검토: 신입에게 의미 없는 코일 번호는 작게 내리고, 무엇을 보는지(위치·수치)를 앞에 둡니다.
+    st.markdown(f"**S{stand} · {name}**")
+    st.caption(f"코일 {case['id']} · 제품군 {case['prod']}")
     left, right = st.columns(2)
     left.metric("관측값", observed)
     right.metric("같은 조건의 정상 참고값", reference)
@@ -291,8 +293,8 @@ def show_report_example():
 
 def show_comparison_calculation():
     with st.expander("편차(%)와 퍼센트포인트(%p) 계산 예시"):
-        st.write("**압연력 관측 110 N, 정상 참고 100 N**")
-        st.html("<p>참고값에 비해 몇 퍼센트 다른지 구하려면 (110 − 100) ÷ 100 × 100 = <strong>+10%</strong>입니다.</p>")
+        st.write("**압연력 관측 11.0 MN, 정상 참고 10.0 MN**")
+        st.html("<p>참고값에 비해 몇 퍼센트 다른지 구하려면 (11.0 − 10.0) ÷ 10.0 × 100 = <strong>+10%</strong>입니다.</p>")
         st.write("**압하율 관측 24%, 정상 참고 20%**")
         st.html("<p>퍼센트로 표시된 두 수치의 차이는 24 − 20 = <strong>+4 퍼센트포인트(%p)</strong>입니다.</p>")
         st.caption("관측값이 참고값보다 낮으면 차이는 음수로 표시합니다.")
@@ -337,7 +339,7 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None, judged=froz
                     text=f"예비 판단 저장 {len(done)}/{len(available)}건 · 모두 저장하면 사례 문항과 교육 자료가 열려요")
     case_id = remembered_selectbox(
         "판단 연습 사례", available, key="judgment_case",
-        format_func=lambda cid: f"{cid} · {MODULE_NAMES.get(cases[cid].get('module_id'), '사례')}"
+        format_func=lambda cid: f"{MODULE_NAMES.get(cases[cid].get('module_id'), '')} 사례 · 코일 {cid}".lstrip()
                                 + (" ✓ 저장함" if cid in done else ""),
     )
     case = cases[case_id]
@@ -460,7 +462,7 @@ def _assessment_comparison(form, attempt, case):
         st.markdown(
             "1. **비교 조건 맞추기.** 이 앱에서 제품군은 입측·출측 두께, 폭, 입측 항복강도 조건이 같은 코일을 묶은 번호이고, "
             "스탠드는 압연기가 있는 위치입니다. **제품군과 위치가 모두 같은 참고값**을 고릅니다.\n"
-            "2. **한 줄씩 읽기.** 압연력은 강판을 누르는 힘입니다. 관측 90 N, 참고 100 N이면 관측값이 낮습니다. "
+            "2. **한 줄씩 읽기.** 압연력은 강판을 누르는 힘입니다. 관측 9.0 MN, 참고 10.0 MN이면 관측값이 낮습니다. "
             "압하율은 그 위치에서 두께가 줄어든 비율입니다. 관측 24%, 참고 20%이면 관측값이 높습니다.\n"
             "3. **확인한 사실 전달하기.** ‘같은 조건에서 압연력은 낮고 압하율은 높았습니다’라고 전달합니다. "
             "차이의 원인은 관련 수치를 더 확인한 뒤 판단합니다."

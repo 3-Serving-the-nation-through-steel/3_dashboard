@@ -75,7 +75,7 @@ _TERM_EMPHASIS = {
     "제품군": ("입측 두께, 출측 두께, 폭, 입측 항복강도",),
     "제품군 정상 참고값": ("같은 제품군과 같은 스탠드",),
     "유사 정상 코일": ("예제에 연결된 정상 코일 한 건",),
-    "참고값 대비 편차": ("비교 기준보다 얼마나 높거나 낮은지", "+10%"),
+    "참고값 대비 편차": ("비교 기준보다 얼마나 높거나 낮은지",),
     "AI 예측과 원본 정답": ("모델이 공정 수치를 보고 붙인 분류", "합성 데이터를 만들 때 기록한 이상 여부"),
     "정탐·오탐·미탐·정상 일치": (
         "이상 사례에 모델이 경보를 낸", "정상 사례에 경보를 낸",
@@ -83,7 +83,6 @@ _TERM_EMPHASIS = {
     ),
     **{name: (VARIABLE_GUIDE_EMPHASIS[key][0],) for key, (name, _) in VARIABLES.items()},
 }
-_TERM_EXAMPLE_EMPHASIS = {name: (VARIABLE_GUIDE_EMPHASIS[key][2],) for key, (name, _) in VARIABLES.items()}
 
 
 def _color_key_phrases(text, phrases):
@@ -118,7 +117,8 @@ def _term_card(term, text, detail=None):
             st.html(f'{_FIGURES}<div class="term-figure" role="img" aria-label="{_VISUAL_TEXT[term]}">{_VISO[term]}</div>')
         show_term_definition(term, text)
         if detail:
-            st.caption(_color_key_phrases(detail, _TERM_EXAMPLE_EMPHASIS.get(term, ())), unsafe_allow_html=True)
+            # 예시 문장까지 색을 칠하면 정의의 핵심어가 묻혀서 예시는 강조 없이 둡니다 (UAT 4차 디자인 검토).
+            st.caption(escape(detail), unsafe_allow_html=True)
 
 
 def show_glossary():

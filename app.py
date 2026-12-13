@@ -116,7 +116,9 @@ def show_navigation(course):
         for index, menu in enumerate(menus):
             locked = index > last_unlocked
             st.button(
-                f"{menu} (선택)" if menu == MENU_JOURNEY else menu, key=f"menu_{menu}", width="stretch",
+                # 잠긴 메뉴는 글자색만 흐려서 잠긴 줄 몰랐습니다 (UAT 4차 디자인 검토).
+                ("🔒 " if locked else "") + (f"{menu} (선택)" if menu == MENU_JOURNEY else menu),
+                key=f"menu_{menu}", width="stretch",
                 type="primary" if st.session_state.learn_page == menu else "tertiary",
                 disabled=locked, help=lock_hint if locked else None,
                 on_click=course.change_page, args=(menu,),
@@ -203,10 +205,10 @@ if require_login and st.sidebar.button("로그아웃", type="tertiary"):
     st.session_state.role = None
     st.rerun()
 scroll_to_top_if_requested()
-if sqlite_mode:
-    st.caption("합성 데이터 · 사후 분류 · 교육용 · 실제 설비 기준 아님 · AI 예측은 참고")
-else:
-    st.caption(f"{source_label(data)} · 합성 사례 {len(course.cases)}건 · 사후 분류 · 교육용 · 실제 설비 기준 아님 · AI 예측은 참고")
+# 모든 화면 맨 위에 있던 "합성 데이터 · 사후 분류 …" 줄은 처음 보는 말이 많아 쉬운 말로 바꿔 맨 아래로 옮깁니다 (UAT 4차).
+data_notice = "교육용으로 만든 합성 데이터예요. 실제 설비 기준이 아니고, AI 예측은 참고용이에요."
+if not sqlite_mode:
+    data_notice = f"{source_label(data)} · 합성 사례 {len(course.cases)}건 · " + data_notice
 if any(case["candidate_status"] == "후보" for case in course.journey_cases.values()):
     st.sidebar.caption("시험 모드 · 후보 사례 포함")
 
@@ -220,6 +222,7 @@ finally:
         save_progress(records)
 
 st.divider()
+st.caption(data_notice)
 st.caption(
     "출처: [철강 제조 흐름 (포스코 뉴스룸)](https://newsroom.posco.com/en/factories-produce-steel-smart-way/) · "
     "[산세 설비 (Primetals Technologies)](https://www.primetals.com/en/portfolio/solutions/processing/pickling-lines/) · "
