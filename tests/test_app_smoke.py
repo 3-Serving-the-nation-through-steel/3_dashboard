@@ -209,3 +209,78 @@ def test_question_helper_lists_faq_above_question_box(make_app, monkeypatch):
     assert not app.exception
     assert any("다섯 스탠드" in m.value for m in app.markdown)
     assert any(t.label == "냉간압연이나 공정 용어에 대해 물어보세요" for t in app.text_input)
+
+
+def test_trainer_overview_shows_stages_idle_learners_and_hides_tests(make_app, tmp_path, monkeypatch):
+    """교육 담당자 1단계 개선: 단계별 인원, 멈춘 학습자, 수료 인원, 시험 학습자 빼기."""
+    import sqlite3
+
+    import records_db
+    from db_bridge import BASE
+    from records_db import open_study
+    from trainer_access import _code_digest
+
+    app = make_app()
+    code = "TESTLEAD1234ABCD"
+    app.secrets["training_staff"] = {"lead": {"code": code, "all_learners": True}}
+    monkeypatch.setattr(records_db.st, "secrets", {})
+    path = tmp_path / "learning_records.db"
+    store = open_study(path, seed_path=BASE / "local.db")
+    store.issue_session("오래 쉰 학습자")
+    store.issue_session("[시험] 점검")
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE learning_session SET started_at = '2020-01-01 09:00:00' WHERE alias = '오래 쉰 학습자'")
+        db.execute("""UPDATE learning_activity SET last_activity_at = '2020-01-01 09:00:00' WHERE session_key =
+                      (SELECT session_key FROM learning_session WHERE alias = '오래 쉰 학습자')""")
+    app.session_state["training_login"] = ("lead", _code_digest(code))
+    app.session_state["trainer_menu"] = "교육 현황"
+    app.run()
+    assert not errors(app)
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert metrics["수료"] == "0명"
+    tables = [frame.value for frame in app.dataframe]
+    stages = next(table for table in tables if "단계" in table.columns)
+    hidden_count = stages.loc[stages["단계"] == "냉간압연 미리보기", "인원"].item()
+    idle = next(table for table in tables if "쉰 날" in table.columns)
+    assert "오래 쉰 학습자" in idle["닉네임"].tolist()
+    assert "[시험] 점검" not in idle["닉네임"].tolist()
+
+    # 시험 학습자를 다시 넣으면 '냉간압연 미리보기'가 한 명 늘어납니다.
+    app.sidebar.toggle(key="trainer_hide_tests").set_value(False).run()
+    stages = next(frame.value for frame in app.dataframe if "단계" in frame.value.columns)
+    assert stages.loc[stages["단계"] == "냉간압연 미리보기", "인원"].item() == hidden_count + 1
+
+
+def test_trainer_review_shows_criteria_and_opens_next_report(make_app, tmp_path, monkeypatch):
+    """제출물 검토: 인계 보고 옆에 피드백 기준이 보이고, 저장하면 남은 제출물이 바로 열립니다."""
+    import json
+
+    import records_db
+    from db_bridge import BASE
+    from records_db import open_study
+    from trainer_access import _code_digest
+
+    app = make_app()
+    code = "TESTLEAD1234ABCD"
+    app.secrets["training_staff"] = {"lead": {"code": code, "all_learners": True}}
+    monkeypatch.setattr(records_db.st, "secrets", {})
+    store = open_study(tmp_path / "learning_records.db", seed_path=BASE / "local.db")
+    learner = store.issue_session("보고 작성자")
+    reports = {case_id: {"judgment": "판단 보류", "memo": f"{case_id} 메모", "reviewed": False, "submission_id": case_id}
+               for case_id in ("D6-00001", "D6-00002")}
+    assert learner.save_progress(json.dumps({"reports": reports}), 1)
+    app.session_state["training_login"] = ("lead", _code_digest(code))
+    app.session_state["trainer_menu"] = "제출물 검토"
+    app.run()
+    assert not errors(app)
+    assert any("검토 대기 2건" in caption.value for caption in app.caption)
+    assert any("피드백 기준" in block.value for block in app.markdown)
+    first = next(box for box in app.selectbox if box.label == "검토할 제출물").value
+
+    next(area for area in app.text_area if area.label == "인계 보고 피드백").input("수치 비교가 정확해요.")
+    next(button for button in app.button if button.label == "검토 완료").click()
+    app.run()
+    assert not errors(app)
+    assert any("남은 검토 대기" in message.value for message in app.success)
+    assert any("검토 대기 1건" in caption.value for caption in app.caption)
+    assert next(box for box in app.selectbox if box.label == "검토할 제출물").value != first

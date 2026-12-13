@@ -1,5 +1,6 @@
 """Staff-only overview, learner records and reviews."""
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from types import SimpleNamespace
 
@@ -7,8 +8,9 @@ import streamlit as st
 
 import pandas as pd
 
+from course import build_menus
 from course_quiz import completion, pass_needed
-from learning import show_assessment_review, show_assessment_submission
+from learning import REVIEW_CRITERIA, show_assessment_review, show_assessment_submission
 from records_db import RecordsError, report_submission_id
 from app_logging import get_logger
 
@@ -16,6 +18,14 @@ logger = get_logger("trainer_dashboard")
 
 
 MENU = ("교육 현황", "교육 효과", "학습자 기록", "제출물 검토")
+KST = timezone(timedelta(hours=9))
+# 운영 가이드의 시험 기록 규칙: 배포 앱에서 시험할 때 닉네임을 [시험]으로 시작합니다.
+TEST_PREFIX = "[시험]"
+STAGES = tuple(build_menus(has_pre_quiz=True, has_journey=True))
+# 저장된 화면이 없으면 앱은 첫 메뉴(냉간압연 미리보기)를 엽니다. 담당자 화면도 같은 곳으로 셉니다.
+FIRST_STAGE = STAGES[0]
+# 종합 평가 채점 기준 가운데 인계 보고에 해당하는 항목입니다. 첫 항목(예비 판단)은 보고 밖의 활동이라 뺍니다.
+REPORT_CRITERIA = REVIEW_CRITERIA[1:]
 JOURNEY = "A~E 코일 학습"
 CASE_KEYS = {
     JOURNEY: "journey_case_id",
@@ -37,6 +47,18 @@ def _position(learner):
         page = f"코일 학습 {'ABCDE'[step]}단계"
     case_id = progress.get(CASE_KEYS.get(progress.get("learn_page"))) or progress.get("journey_case_id")
     return page, case_id or "—"
+
+
+def _idle_days(learner, now):
+    try:
+        last = datetime.fromisoformat(_activity(learner)[:19])
+    except ValueError:
+        return None
+    return (now - last).days
+
+
+def _is_test(learner):
+    return learner["alias"].startswith(TEST_PREFIX)
 
 
 def _submissions(learner):
@@ -67,7 +89,7 @@ def _review_item(roster, item):
     return f"{roster[learner_key]['label']} · {_submission_label(kind, name)}"
 
 
-def _overview(roster, pending):
+def _overview(roster, pending, results):
     learning = sum(
         bool(learner["progress"].get("learn_page") or learner["last_visit"])
         and not any("report" in assessment for assessment, _ in learner["assessments"].values())
@@ -77,10 +99,13 @@ def _overview(roster, pending):
         any("report" in assessment for assessment, _ in learner["assessments"].values())
         for learner in roster.values()
     )
-    columns = st.columns(3)
+    passed = sum(row["수료"] == "수료" for row in results.values())
+    columns = st.columns(4)
     columns[0].metric("학습 중", f"{learning}명")
     columns[1].metric("평가 제출", f"{assessed}명")
-    columns[2].metric("검토 대기", f"{len(pending)}건")
+    columns[2].metric("수료", f"{passed}명", help="학습 평가 3단계를 마치고 사후 문항 기준을 넘은 학습자예요.")
+    columns[3].metric("검토 대기", f"{len(pending)}건")
+
     st.subheader("검토 대기 제출물")
     if pending:
         st.button("검토 대기 열기", type="primary", on_click=st.session_state.update,
@@ -92,19 +117,59 @@ def _overview(roster, pending):
     else:
         st.info("검토를 기다리는 제출물이 없습니다.")
 
+    _stage_counts(roster)
+    _idle_learners(roster, results)
+
+
+def _stage_counts(roster):
+    """학습자가 마지막으로 본 화면별 인원. 한 화면에 몰리면 그 화면이 어렵다는 신호입니다."""
+    st.subheader("단계별 인원")
+    counts = Counter(learner["progress"].get("learn_page") or FIRST_STAGE for learner in roster.values())
+    stages = [*STAGES, *sorted(set(counts) - set(STAGES))]
+    st.dataframe(
+        [{"단계": stage, "인원": counts.get(stage, 0)} for stage in stages],
+        hide_index=True, width="stretch",
+        column_config={"인원": st.column_config.ProgressColumn(
+            "인원", format="%d명", min_value=0, max_value=max(len(roster), 1))},
+    )
+    st.caption("학습자가 마지막으로 본 화면 기준이에요. 한 단계에 사람이 몰려 있으면 그 화면을 먼저 살펴보세요.")
+
+
+def _idle_learners(roster, results, now=None):
+    """수료 판정 전인데 한동안 활동이 없는 학습자. 담당자가 먼저 연락할 사람입니다."""
+    st.subheader("멈춘 학습자")
+    days = st.columns([1, 3])[0].number_input("활동이 없는 기간(일)", min_value=1, max_value=60, value=3, step=1,
+                                             key="trainer_idle_days")
+    now = now or datetime.now(KST).replace(tzinfo=None)
+    rows = []
+    for key, learner in roster.items():
+        if results.get(key, {}).get("수료") in ("수료", "미수료"):
+            continue
+        idle = _idle_days(learner, now)
+        if idle is not None and idle >= days:
+            rows.append({"닉네임": learner["alias"], "마지막 화면": learner["progress"].get("learn_page") or FIRST_STAGE,
+                         "마지막 활동": _activity(learner), "쉰 날": f"{idle}일"})
+    if not rows:
+        st.info(f"{days}일 넘게 멈춘 학습자가 없어요.")
+        return
+    rows.sort(key=lambda row: row["마지막 활동"])
+    st.dataframe(rows, hide_index=True, width="stretch")
+    st.caption("수료 판정 전인 학습자만 보여요. 오래 멈춘 사람부터 연락해 보세요.")
+
 
 def _rate(correct, total):
     return f"{correct / total:.0%}" if total else "—"
 
 
-def _effect(store, groups, roster, quiz_items):
-    """사전·사후 문항으로 본 교육 효과: 평균 점수 변화, 수료율, 문항별 정답률."""
-    pre = [item for item in quiz_items if item["quiz_kind"] == "사전"]
-    post = [item for item in quiz_items if item["quiz_kind"] == "사후"]
-    case = [item for item in quiz_items if item["quiz_kind"] == "사례"]
+def _quiz_groups(quiz_items):
+    return tuple([item for item in quiz_items if item["quiz_kind"] == kind] for kind in ("사전", "사후", "사례"))
+
+
+def _results(store, groups, roster, quiz_items):
+    """학습자별 사전·사후 점수와 수료 상태. 교육 현황과 교육 효과가 같은 규칙으로 셉니다."""
+    pre, post, case = _quiz_groups(quiz_items)
     if not pre or not post:
-        st.info("사전·사후 문항이 없어 교육 효과를 계산할 수 없습니다.")
-        return
+        return {}
     answers = {}
     for key, quiz_id, correct in store.training_quiz_answers(groups):
         if key in roster:
@@ -113,17 +178,29 @@ def _effect(store, groups, roster, quiz_items):
     def score(items, mine):
         return sum(mine[item["quiz_id"]] for item in items) if all(item["quiz_id"] in mine for item in items) else None
 
-    rows = []
+    rows = {}
     for key, mine in answers.items():
         before, after = score(pre, mine), score(post, mine)
         result = completion(post, {quiz_id: SimpleNamespace(is_correct=ok) for quiz_id, ok in mine.items()})
         # 학습자 화면과 같은 규칙: 사후 문항, 사례 문항, 종합 평가를 모두 마쳐야 수료를 판정합니다.
         finished = (result is not None and all(item["quiz_id"] in mine for item in case)
                     and any("report" in attempt for attempt, _ in roster[key]["assessments"].values()))
-        rows.append({"닉네임": roster[key]["alias"], "사전": before, "사후": after,
+        rows[key] = {"닉네임": roster[key]["alias"], "사전": before, "사후": after,
                      "변화": None if before is None or after is None else after - before,
                      "수료": ("수료" if result["passed"] else "미수료") if finished
-                     else ("평가 진행 중" if result is not None else "—")})
+                     else ("평가 진행 중" if result is not None else "—"),
+                     "_answers": mine}
+    return rows
+
+
+def _effect(roster, quiz_items, results):
+    """사전·사후 문항으로 본 교육 효과: 평균 점수 변화, 수료율, 문항별 정답률."""
+    pre, post, _ = _quiz_groups(quiz_items)
+    if not pre or not post:
+        st.info("사전·사후 문항이 없어 교육 효과를 계산할 수 없습니다.")
+        return
+    answers = {key: row["_answers"] for key, row in results.items()}
+    rows = [{name: value for name, value in row.items() if name != "_answers"} for row in results.values()]
     both = [row for row in rows if row["변화"] is not None]
     finished = [row for row in rows if row["수료"] in ("수료", "미수료")]
 
@@ -155,9 +232,12 @@ def _effect(store, groups, roster, quiz_items):
         pre_done = [mine[item["quiz_id"]] for mine in answers.values() if item["quiz_id"] in mine]
         post_done = [mine[pair["quiz_id"]] for mine in answers.values() if pair and pair["quiz_id"] in mine]
         question_rows.append({"문항": item["question"], "사전 정답률": _rate(sum(pre_done), len(pre_done)),
-                              "사후 정답률": _rate(sum(post_done), len(post_done)), "응답 수(사전/사후)": f"{len(pre_done)}/{len(post_done)}"})
+                              "사후 정답률": _rate(sum(post_done), len(post_done)), "응답 수(사전/사후)": f"{len(pre_done)}/{len(post_done)}",
+                              "_order": sum(post_done) / len(post_done) if post_done else 2})
+    # 사후 정답률이 낮은 문항부터 보여 줍니다. 아직 사후 응답이 없는 문항은 맨 아래로 보냅니다.
+    question_rows.sort(key=lambda row: row.pop("_order"))
     st.dataframe(question_rows, hide_index=True, width="stretch")
-    st.caption("사후 정답률이 낮은 문항은 관련 학습 화면을 보완할 후보입니다.")
+    st.caption("사후 정답률이 낮은 문항부터 보여요. 위쪽 문항이 관련 학습 화면을 보완할 후보예요.")
 
     st.subheader("학습자별 점수")
     table = pd.DataFrame(rows)
@@ -217,6 +297,8 @@ def _review(store, roster, groups, submissions):
     if not choices:
         st.info(f"{status} 상태인 제출물이 없습니다.")
         return
+    st.caption(f"{status} {len(choices)}건 · 저장하면 다음 제출물이 자동으로 열려요." if status == "검토 대기"
+               else f"{status} {len(choices)}건")
     selected = st.selectbox("검토할 제출물", choices, format_func=lambda item: _review_item(roster, item))
     key, (kind, item) = selected
     learner = roster[key]
@@ -241,6 +323,9 @@ def _review(store, roster, groups, submissions):
     report = learner["progress"]["reports"][item]
     submission = report_submission_id(report)
     form_key = sha256(f"{key}:{kind}:{item}:{submission}".encode()).hexdigest()
+    with st.container(border=True, key="report_criteria"):
+        st.markdown("**피드백 기준** · 좋은 인계 보고에 들어가야 할 것")
+        st.markdown("\n".join(f"- {criterion}" for criterion in REPORT_CRITERIA))
     with st.form(f"staff_report_{form_key}"):
         feedback = st.text_area("인계 보고 피드백", max_chars=1200)
         submitted = st.form_submit_button("검토 완료", type="primary")
@@ -257,23 +342,31 @@ def show_trainer_dashboard(store, trainer, quiz_items=()):
     st.sidebar.text(trainer["name"])
     page = st.sidebar.radio("교육 담당자 메뉴", MENU, label_visibility="collapsed", key="trainer_menu")
     st.sidebar.button("최신 기록 불러오기")
+    hide_tests = st.sidebar.toggle("시험 학습자 빼고 보기", value=True, key="trainer_hide_tests",
+                                   help=f"닉네임이 {TEST_PREFIX}으로 시작하는 학습자를 집계와 목록에서 빼요.")
     if st.sidebar.button("코드 입력 화면으로", key="trainer_logout"):
         st.session_state.clear()
         st.rerun()
     st.title(page)
     if st.session_state.pop("trainer_review_saved", False):
-        st.success("검토 결과를 저장했어요.")
+        st.success("검토 결과를 저장했어요. 남은 검토 대기 제출물이 있으면 바로 아래에 열려요.")
 
     try:
         roster = store.training_roster(groups)
+        if hide_tests:
+            hidden = sum(_is_test(learner) for learner in roster.values())
+            roster = {key: learner for key, learner in roster.items() if not _is_test(learner)}
+            if hidden:
+                st.sidebar.caption(f"시험 학습자 {hidden}명을 뺐어요.")
         roster = dict(sorted(roster.items(), key=lambda item: _activity(item[1]), reverse=True))
         _identify_learners(roster)
         submissions = [((key, item), reviewed) for key, learner in roster.items()
                        for item, reviewed in _submissions(learner)]
         if page == "교육 현황":
-            _overview(roster, [item for item, reviewed in submissions if not reviewed])
+            _overview(roster, [item for item, reviewed in submissions if not reviewed],
+                      _results(store, groups, roster, quiz_items))
         elif page == "교육 효과":
-            _effect(store, groups, roster, quiz_items)
+            _effect(roster, quiz_items, _results(store, groups, roster, quiz_items))
         elif page == "학습자 기록":
             _learners(roster)
         else:
