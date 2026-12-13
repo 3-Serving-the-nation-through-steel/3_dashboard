@@ -19,6 +19,8 @@ VARIABLES = {
     "gap": ("롤 간격", "mm"),
 }
 CLASS_NAMES = {"TP": "정탐", "FP": "오탐", "FN": "미탐", "Normal": "정상 일치"}
+# 교육 모듈 번호 (DB edu_module): 판단 연습 사례 목록에 이상 유형을 함께 보여 줍니다.
+MODULE_NAMES = {0: "공통", 1: "전동기", 2: "베어링", 3: "작업 롤", 4: "압하율"}
 ANOMALY_NAMES = {
     "Reduction": "압하율 이상",
     "Electric": "전동기 이상",

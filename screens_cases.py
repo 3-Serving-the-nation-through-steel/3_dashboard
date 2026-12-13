@@ -1,5 +1,4 @@
 """사례 화면: 이상 사례 분석, 대응 훈련."""
-from learner_text import material_body, material_title, plain
 from uuid import uuid4
 
 import streamlit as st
@@ -7,12 +6,17 @@ import streamlit as st
 from coil_views import graph, show_coil, stand_table
 from course import MENU_ASSESSMENT, MENU_TRAINING
 from data_utils import AI_NOTE, CLASS_NAMES, VARIABLES, focus_observation, label_names
+from app_logging import get_logger
 from glossary import VARIABLE_GUIDE
+from learner_text import material_body, material_title, plain
 from learning import (
     show_analysis_example, show_analysis_question, show_judgment_practice, show_observation_numbers,
 )
 from mill_viewer import show_mill_viewer
+from records_db import RecordsError
 from study_session import remembered_selectbox, save_progress
+
+logger = get_logger("screens_cases")
 
 
 def show_analysis(course):
@@ -123,8 +127,19 @@ def show_db_materials(course):
 def show_training(course):
     cases, analysis_cases, local_study = course.cases, course.analysis_cases, course.local_study
     st.title("신입사원 대응 훈련")
+    # UAT 3차: 사례 문항은 판단 연습 4건(전동기, 베어링, 작업 롤, 압하율)을 모두 저장해야 열리는데,
+    # 여기에는 전동기 1건만 보여서 선택 학습(A~E)을 하지 않으면 끝낼 수 없었습니다. 4건을 모두 보여 줍니다.
+    picks = course.data.get("guided_cases")
+    practice = {**course.practice_cases,
+                **{case_id: cases[case_id] for case_id in (picks or ()) if case_id in cases}}
+    judged = set()
+    if local_study:
+        try:
+            judged = local_study.judged_case_ids()
+        except RecordsError:
+            logger.exception("예비 판단 목록 조회 실패")
     show_judgment_practice(
-        course.practice_cases, picks=course.data.get("guided_cases"),
+        practice, picks=picks, judged=judged,
         save_judgment=local_study.save_judgment if local_study else None,
     )
     if local_study:
