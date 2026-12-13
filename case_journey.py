@@ -546,8 +546,11 @@ def _evaluate(case, local, all_quiz, next_lesson=None):
         _intro("사례 문항을 확인하세요", "문항이 있는 다른 코일에서 학습을 이어갈 수 있습니다.")
         st.info("이 코일에 연결된 검토 문항이 없습니다.")
         _buttons(4)
-        if st.button("다른 코일 선택", key="journey_no_quiz_finish"):
-            _go(0)
+        with st.container(horizontal=True, horizontal_alignment="distribute"):
+            if st.button("다른 코일 선택", key="journey_no_quiz_finish"):
+                _go(0)
+            if next_lesson:
+                next_lesson()
         return
     answer_map = local.quiz_answers()
     pending = [item for item in items if item["quiz_id"] not in answer_map]

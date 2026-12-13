@@ -139,3 +139,17 @@ def test_post_quiz_alone_does_not_finish_assessment(make_app):
     assert MENU_RESULTS in locked
     progress = app.sidebar.get("progress")[0].proto.text
     assert "학습 평가" in progress and not progress.startswith(f"진행 {len(ALL_MENUS)}/")
+
+
+def test_training_lists_all_four_practice_cases(make_app):
+    """UAT 3차: 사례 문항은 판단 연습 4건을 모두 저장해야 열리므로, 대응 훈련에서 4건을 모두 고를 수 있어야 합니다.
+    선택 학습(A~E)은 진행 단계 수에 넣지 않습니다."""
+    app = start_new_learner(make_app())
+    unlock_all(app)
+    app.session_state["learn_page"] = "대응 훈련"
+    app.run()
+    assert not errors(app)
+    choices = next(box for box in app.selectbox if box.label == "판단 연습 사례").options
+    assert len(choices) == 4 and any("베어링" in c for c in choices) and any("압하율" in c for c in choices)
+    progress = app.sidebar.get("progress")[0].proto.text
+    assert progress.startswith("진행 ") and f"/{len(ALL_MENUS) - 1}단계" in progress

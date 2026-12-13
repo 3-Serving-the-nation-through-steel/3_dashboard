@@ -6,7 +6,7 @@ import math
 import pandas as pd
 import streamlit as st
 
-from data_utils import AI_NOTE, CLASS_NAMES, VARIABLES, display_value, josa, label_names
+from data_utils import AI_NOTE, CLASS_NAMES, MODULE_NAMES, VARIABLES, display_value, josa, label_names
 from records_db import RecordsError
 from study_session import remembered_selectbox
 from app_logging import get_logger
@@ -321,7 +321,7 @@ def _show_ai(case, *, include_outcome=False):
         st.info(f"두 결과를 비교하면 **{CLASS_NAMES[case['kind']]}**입니다.")
 
 
-def show_judgment_practice(cases, *, picks=None, save_judgment=None):
+def show_judgment_practice(cases, *, picks=None, save_judgment=None, judged=frozenset()):
     picks = PRACTICE_CASES if picks is None else picks
     available = [case_id for case_id in picks if case_id in cases]
     if not available:
@@ -330,11 +330,25 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None):
     show_report_example()
     st.subheader("두 가지를 고르고 보고 문장 만들기")
     st.caption("수치에서 확인할 수 있는 사실을 먼저 고른 뒤, 선임에게 무엇을 요청할지 정해 보세요.")
-    case_id = remembered_selectbox("판단 연습 사례", available, key="judgment_case")
+    judgments = st.session_state.setdefault("practice_judgments", {})
+    done = {case_id for case_id in available if case_id in judgments or case_id in judged}
+    if save_judgment:
+        st.progress(len(done) / len(available),
+                    text=f"예비 판단 저장 {len(done)}/{len(available)}건 · 모두 저장하면 사례 문항과 교육 자료가 열려요")
+    case_id = remembered_selectbox(
+        "판단 연습 사례", available, key="judgment_case",
+        format_func=lambda cid: f"{cid} · {MODULE_NAMES.get(cases[cid].get('module_id'), '사례')}"
+                                + (" ✓ 저장함" if cid in done else ""),
+    )
     case = cases[case_id]
     stand, variable = picks[case_id]
     name, observed, reference, direction = show_observation_numbers(case, stand, variable)
-    judgments = st.session_state.setdefault("practice_judgments", {})
+    if case_id not in judgments and case_id in judged:
+        # A~E 코일 학습에서 먼저 저장한 판단은 다시 내지 않아도 됩니다.
+        st.success("이 사례의 예비 판단은 A~E 코일 학습에서 이미 저장했어요.")
+        _show_ai(case, include_outcome=True)
+        _practice_report(case_id)
+        return
     if case_id in judgments:
         st.write("**내 판단 근거**")
         st.text(judgments[case_id])

@@ -102,8 +102,11 @@ def show_navigation(course):
 
     # 열린 마지막 메뉴가 지금 진행 중인 단계이자, 잠긴 메뉴를 막고 있는 단계입니다.
     current_step = menus[last_unlocked]
-    st.sidebar.progress((last_unlocked + 1) / len(menus),
-                        text=f"진행 {last_unlocked + 1}/{len(menus)}단계 · {current_step}")
+    # 선택 학습(A~E)은 단계 수에 넣지 않습니다. 넣으면 용어 사전을 마치자마자 A~E와 다음 단계가 함께 열려
+    # A~E 화면에서도 '6/9'처럼 한 칸 앞서 보였습니다 (UAT 3차).
+    required = [menu for menu in menus if menu != MENU_JOURNEY]
+    position = required.index(current_step) + 1 if current_step in required else len(required)
+    st.sidebar.progress(position / len(required), text=f"진행 {position}/{len(required)}단계 · {current_step}")
     st.sidebar.caption("각 단계의 확인 활동을 마치면 다음 메뉴가 열립니다.")
     lock_hint = f"‘{current_step}’의 확인 활동을 먼저 마쳐 주세요."
     # 메뉴 그룹의 key는 테마에서 다른 사이드바 버튼과 구분하는 데 쓰입니다.
