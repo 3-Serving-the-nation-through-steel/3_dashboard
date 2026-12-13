@@ -84,3 +84,34 @@ def test_practice_case_starts_like_other_cases(make_app, case_id):
     stand = next(box for box in app.selectbox if box.label == "비교할 스탠드")
     variable = next(box for box in app.selectbox if box.label == "비교할 수치")
     assert (stand.value, variable.value) == (1, "reduction"), case_id
+
+
+def test_trainer_sees_education_effect(make_app, tmp_path, monkeypatch):
+    """교육 담당자 '교육 효과' 화면: 사전 3/10 → 사후 8/10 학습자 한 명이면 평균 +5, 수료율 100%."""
+    from db_bridge import BASE, course_quiz_items
+    from records_db import open_study
+    from trainer_access import _code_digest
+
+    app = make_app()
+    code = "TESTLEAD1234ABCD"
+    app.secrets["training_staff"] = {"lead": {"code": code, "all_learners": True}}
+    # 테스트 밖에서 open_study를 부르면 실제 secrets.toml(팀 외부 DB)을 읽으므로 비워 둡니다.
+    import records_db
+    monkeypatch.setattr(records_db.st, "secrets", {})
+    store = open_study(tmp_path / "learning_records.db", seed_path=BASE / "local.db")
+    assert store.backend_label == "로컬 SQLite"
+    learner = store.issue_session("효과시험")
+    items = course_quiz_items(BASE / "service.db")
+    for kind, right in (("사전", 3), ("사후", 8)):
+        chosen = [item for item in items if item["quiz_kind"] == kind]
+        answers = [item["answer_index"] if n < right else (item["answer_index"] + 1) % len(item["options"])
+                   for n, item in enumerate(chosen)]
+        learner.save_quiz(chosen, answers)
+    app.session_state["training_login"] = ("lead", _code_digest(code))
+    app.session_state["trainer_menu"] = "교육 효과"
+    app.run()
+    assert not errors(app)
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert metrics["사전·사후 모두 제출"] == "1명"
+    assert metrics["사전 평균"] == "3.0/10" and metrics["사후 평균"] == "8.0/10"
+    assert metrics["수료율"] == "100%"

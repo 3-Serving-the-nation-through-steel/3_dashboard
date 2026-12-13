@@ -143,6 +143,7 @@ def _choose_case(cases, local, all_quiz):
         st.caption(f"{case_id} · 시험용 후보")
     start = st.button("이 코일로 시작 →", type="primary", disabled=case_id is None)
 
+    local.prefetch("profile", "history", "quiz")
     profile = local.profile()
     with st.expander("별칭·학습 기록"):
         alias = st.text_input("별칭", value=profile[0] if profile else "", max_chars=30)

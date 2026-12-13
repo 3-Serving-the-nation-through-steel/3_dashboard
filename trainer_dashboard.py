@@ -1,9 +1,13 @@
 """Staff-only overview, learner records and reviews."""
 from collections import Counter
 from hashlib import sha256
+from types import SimpleNamespace
 
 import streamlit as st
 
+import pandas as pd
+
+from course_quiz import completion, pass_needed
 from learning import show_assessment_review, show_assessment_submission
 from records_db import RecordsError, report_submission_id
 from app_logging import get_logger
@@ -11,7 +15,7 @@ from app_logging import get_logger
 logger = get_logger("trainer_dashboard")
 
 
-MENU = ("교육 현황", "학습자 기록", "제출물 검토")
+MENU = ("교육 현황", "교육 효과", "학습자 기록", "제출물 검토")
 JOURNEY = "A~E 코일 학습"
 CASE_KEYS = {
     JOURNEY: "journey_case_id",
@@ -87,6 +91,73 @@ def _overview(roster, pending):
         ], hide_index=True)
     else:
         st.info("검토를 기다리는 제출물이 없습니다.")
+
+
+def _rate(correct, total):
+    return f"{correct / total:.0%}" if total else "—"
+
+
+def _effect(store, groups, roster, quiz_items):
+    """사전·사후 문항으로 본 교육 효과: 평균 점수 변화, 수료율, 문항별 정답률."""
+    pre = [item for item in quiz_items if item["quiz_kind"] == "사전"]
+    post = [item for item in quiz_items if item["quiz_kind"] == "사후"]
+    if not pre or not post:
+        st.info("사전·사후 문항이 없어 교육 효과를 계산할 수 없습니다.")
+        return
+    answers = {}
+    for key, quiz_id, correct in store.training_quiz_answers(groups):
+        if key in roster:
+            answers.setdefault(key, {})[quiz_id] = bool(correct)
+
+    def score(items, mine):
+        return sum(mine[item["quiz_id"]] for item in items) if all(item["quiz_id"] in mine for item in items) else None
+
+    rows = []
+    for key, mine in answers.items():
+        before, after = score(pre, mine), score(post, mine)
+        result = completion(post, {quiz_id: SimpleNamespace(is_correct=ok) for quiz_id, ok in mine.items()})
+        rows.append({"닉네임": roster[key]["alias"], "사전": before, "사후": after,
+                     "변화": None if before is None or after is None else after - before,
+                     "수료": "—" if result is None else ("수료" if result["passed"] else "미수료")})
+    both = [row for row in rows if row["변화"] is not None]
+    finished = [row for row in rows if row["수료"] != "—"]
+
+    columns = st.columns(4)
+    columns[0].metric("사전·사후 모두 제출", f"{len(both)}명", help="사전 10문항과 사후 10문항을 모두 낸 학습자만 비교합니다.")
+    if both:
+        before = sum(row["사전"] for row in both) / len(both)
+        after = sum(row["사후"] for row in both) / len(both)
+        columns[1].metric("사전 평균", f"{before:.1f}/{len(pre)}")
+        columns[2].metric("사후 평균", f"{after:.1f}/{len(post)}", f"{after - before:+.1f}문항")
+    else:
+        columns[1].metric("사전 평균", "—")
+        columns[2].metric("사후 평균", "—")
+    passed = sum(row["수료"] == "수료" for row in finished)
+    columns[3].metric("수료율", _rate(passed, len(finished)),
+                      help=f"사후 문항을 낸 학습자 중 {len(post)}개 중 {pass_needed(len(post))}개 이상 맞힌 비율입니다.")
+    st.caption(f"수료 기준 · 사후 문항 {len(post)}개 중 {pass_needed(len(post))}개 이상 정답 · "
+               "같은 담당 범위 학습자만 집계합니다.")
+    if not rows:
+        st.info("아직 사전·사후 문항을 제출한 학습자가 없습니다.")
+        return
+
+    st.subheader("문항별 정답률")
+    post_by_pair = {item["pair_no"]: item for item in post}
+    question_rows = []
+    for item in pre:
+        pair = post_by_pair.get(item["pair_no"])
+        pre_done = [mine[item["quiz_id"]] for mine in answers.values() if item["quiz_id"] in mine]
+        post_done = [mine[pair["quiz_id"]] for mine in answers.values() if pair and pair["quiz_id"] in mine]
+        question_rows.append({"문항": item["question"], "사전 정답률": _rate(sum(pre_done), len(pre_done)),
+                              "사후 정답률": _rate(sum(post_done), len(post_done)), "응답 수(사전/사후)": f"{len(pre_done)}/{len(post_done)}"})
+    st.dataframe(question_rows, hide_index=True, width="stretch")
+    st.caption("사후 정답률이 낮은 문항은 관련 학습 화면을 보완할 후보입니다.")
+
+    st.subheader("학습자별 점수")
+    table = pd.DataFrame(rows)
+    st.dataframe(table, hide_index=True, width="stretch")
+    st.download_button("학습자별 점수 CSV 내려받기", table.to_csv(index=False).encode("utf-8-sig"),
+                       "roll_watch_effect.csv", "text/csv")
 
 
 def _show_report(learner, case_id):
@@ -174,7 +245,7 @@ def _review(store, roster, groups, submissions):
         finish(store.save_report_review(groups, key, item, submission, learner["revision"], feedback.strip()))
 
 
-def show_trainer_dashboard(store, trainer):
+def show_trainer_dashboard(store, trainer, quiz_items=()):
     groups = trainer["groups"]
     st.sidebar.title("ROLL WATCH")
     st.sidebar.text(trainer["name"])
@@ -195,6 +266,8 @@ def show_trainer_dashboard(store, trainer):
                        for item, reviewed in _submissions(learner)]
         if page == "교육 현황":
             _overview(roster, [item for item, reviewed in submissions if not reviewed])
+        elif page == "교육 효과":
+            _effect(store, groups, roster, quiz_items)
         elif page == "학습자 기록":
             _learners(roster)
         else:

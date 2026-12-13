@@ -128,12 +128,23 @@ class StudyRecords:
         self.session_factory = session_factory
         self.session_key = session_key
         self.backend_label = backend_label
+        # 외부 DB는 한 번 오갈 때 1초 안팎이 걸립니다. 한 화면을 그리는 동안 같은 조회를 여러 번 하지 않도록
+        # 읽은 값을 이 객체(화면 한 번 그릴 때마다 새로 만듦)에 보관하고, 무엇이든 저장하면 비웁니다.
+        self._reads = {}
 
     def for_session(self, session_key):
         return StudyRecords(self.session_factory, session_key, self.backend_label)
 
+    def _read_once(self, name, load):
+        if name not in self._reads:
+            with self._transaction(write=False) as session:
+                self._reads[name] = load(session)
+        return self._reads[name]
+
     @contextmanager
-    def _transaction(self):
+    def _transaction(self, write=True):
+        if write:
+            self._reads.clear()
         try:
             with self.session_factory() as session, session.begin():
                 yield session
@@ -153,7 +164,8 @@ class StudyRecords:
                 "INSERT INTO learning_resume(session_key, state_json, revision) VALUES (:key, '{}', 1)"
             ), {"key": key})
             issued._record_activity(session, group_name)
-            issued._assign_access_code(session)
+            # 발급한 코드를 기억해 두면 바로 이어지는 access_code()가 DB를 다시 찾지 않습니다.
+            issued._reads["access_code"] = issued._assign_access_code(session)
         return issued
 
     def for_access_code(self, code):
@@ -183,8 +195,11 @@ class StudyRecords:
         raise RecordsError("빈 학습 코드를 찾지 못했습니다. 다시 발급해 주세요.")
 
     def access_code(self):
-        with self._transaction() as session:
-            return self._assign_access_code(session)
+        if "access_code" not in self._reads:
+            with self._transaction() as session:
+                code = self._assign_access_code(session)
+            self._reads["access_code"] = code
+        return self._reads["access_code"]
 
     def load_progress(self):
         with self._transaction() as session:
@@ -259,6 +274,14 @@ class StudyRecords:
                 roster[key]["report_reviews"][case_id, submission] = feedback
         return roster
 
+    def training_quiz_answers(self, groups):
+        """담당 범위 학습자의 사전·사후 응답. (학습자, 문항, 정답 여부) 목록입니다."""
+        with self._transaction() as session:
+            return session.execute(text(f"""
+                SELECT session_key, quiz_id, is_correct FROM quiz_answer
+                WHERE quiz_kind IN ('사전', '사후') AND session_key IN ({TRAINING_SESSION_IDS})
+            """).bindparams(TRAINING_GROUPS_PARAM), _training_scope_params(groups)).all()
+
     def save_assessment_review(self, groups, learner_key, form, original, graded):
         with self._transaction() as session:
             return session.execute(text(f"""
@@ -319,17 +342,39 @@ class StudyRecords:
             ), {"key": self.session_key, "case_id": case_id, "anomaly": int(judged_anomaly), "kind": judged_type})
             self._visit(session, case_id, ("C",))
 
+    def prefetch(self, *names):
+        """여러 조회를 DB 한 번 왕복으로 미리 읽어 둡니다. 예: prefetch("quiz", "history", "profile")."""
+        queries = {
+            "profile": ("SELECT alias, learner_group FROM learning_session WHERE session_key = :key", "first"),
+            "judged": ("SELECT case_id FROM judgment_submission WHERE session_key = :key", "set"),
+            "history": ("SELECT case_id, screen FROM case_progress WHERE session_key = :key ORDER BY case_id, screen", "all"),
+            "quiz": ("SELECT quiz_id, is_correct FROM quiz_answer WHERE session_key = :key", "all"),
+            "counts": ("""SELECT (SELECT COUNT(*) FROM judgment_submission WHERE session_key = :key),
+                                (SELECT COUNT(*) FROM roll_watch_assessment WHERE session_key = :key)""", "one"),
+        }
+        missing = [name for name in names if name not in self._reads]
+        if not missing:
+            return
+        with self._transaction(write=False) as session:
+            for name in missing:
+                sql, shape = queries[name]
+                result = session.execute(text(sql), {"key": self.session_key})
+                self._reads[name] = {"first": result.first, "all": result.all, "one": result.one,
+                                     "set": lambda: frozenset(result.scalars())}[shape]()
+
+    def judged_case_ids(self):
+        """예비 판단을 저장한 코일 전체. 판단 연습 4건을 한 번에 확인하려고 한 번만 읽습니다."""
+        return self._read_once("judged", lambda session: frozenset(session.execute(text(
+            "SELECT case_id FROM judgment_submission WHERE session_key = :key"
+        ), {"key": self.session_key}).scalars()))
+
     def has_judgment(self, case_id):
-        with self._transaction() as session:
-            return session.execute(text(
-                "SELECT 1 FROM judgment_submission WHERE session_key = :key AND case_id = :case_id"
-            ), {"key": self.session_key, "case_id": case_id}).scalar() is not None
+        return case_id in self.judged_case_ids()
 
     def profile(self):
-        with self._transaction() as session:
-            return session.execute(text(
-                "SELECT alias, learner_group FROM learning_session WHERE session_key = :key"
-            ), {"key": self.session_key}).first()
+        return self._read_once("profile", lambda session: session.execute(text(
+            "SELECT alias, learner_group FROM learning_session WHERE session_key = :key"
+        ), {"key": self.session_key}).first())
 
     def start_case(self, alias, group, case_id):
         with self._transaction() as session:
@@ -343,17 +388,14 @@ class StudyRecords:
             self._visit(session, case_id, ("A",))
 
     def journey_history(self):
-        with self._transaction() as session:
-            return session.execute(text(
-                "SELECT case_id, screen FROM case_progress WHERE session_key = :key ORDER BY case_id, screen"
-            ), {"key": self.session_key}).all()
+        return list(self._read_once("history", lambda session: session.execute(text(
+            "SELECT case_id, screen FROM case_progress WHERE session_key = :key ORDER BY case_id, screen"
+        ), {"key": self.session_key}).all()))
 
     def quiz_answers(self):
-        with self._transaction() as session:
-            rows = session.execute(text(
-                "SELECT quiz_id, is_correct FROM quiz_answer WHERE session_key = :key"
-            ), {"key": self.session_key})
-            return dict(rows.all())
+        return dict(self._read_once("quiz", lambda session: session.execute(text(
+            "SELECT quiz_id, is_correct FROM quiz_answer WHERE session_key = :key"
+        ), {"key": self.session_key}).all()))
 
     def course_quiz_responses(self):
         with self._transaction() as session:
@@ -393,11 +435,10 @@ class StudyRecords:
                 raise RecordsError("이미 제출된 평가입니다. 저장된 기록을 다시 불러와 주세요.")
 
     def saved_counts(self):
-        with self._transaction() as session:
-            return session.execute(text(
-                """SELECT (SELECT COUNT(*) FROM judgment_submission WHERE session_key = :key),
-                          (SELECT COUNT(*) FROM roll_watch_assessment WHERE session_key = :key)"""
-            ), {"key": self.session_key}).one()
+        return self._read_once("counts", lambda session: session.execute(text(
+            """SELECT (SELECT COUNT(*) FROM judgment_submission WHERE session_key = :key),
+                      (SELECT COUNT(*) FROM roll_watch_assessment WHERE session_key = :key)"""
+        ), {"key": self.session_key}).one())
 
     def export_csv(self):
         with self._transaction() as session:

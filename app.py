@@ -13,7 +13,7 @@ from course import (
 )
 from course_quiz import load_course_responses
 from data_utils import load_cases, source_label
-from db_bridge import BASE as DB_DIRECTORY, load_service_cases
+from db_bridge import BASE as DB_DIRECTORY, course_quiz_items, load_service_cases
 from learning import RESERVED_CASE_IDS
 from records_db import RecordsError, open_study
 from screens_assessment import show_assessment_page, show_results
@@ -44,6 +44,11 @@ SCREENS = {
 def service_cases(path, assessment_ids, file_version, preview_candidates):
     # 파일 수정 시각(file_version)이 바뀌면 캐시를 새로 만듭니다.
     return load_service_cases(path, assessment_ids, preview_candidates=preview_candidates)
+
+
+@st.cache_data
+def trainer_quiz_items(path, file_version):
+    return course_quiz_items(path)
 
 
 def secret_section(name):
@@ -148,7 +153,12 @@ except RecordsError as exc:
 accounts = trainer_accounts()
 trainer = active_trainer(accounts)
 if trainer:
-    show_trainer_dashboard(records_store, trainer)
+    try:
+        quiz_items = trainer_quiz_items(service_path, service_path.stat().st_mtime_ns)
+    except (OSError, ValueError, sqlite3.Error):
+        logger.exception("교육 효과 집계용 문항을 읽지 못했습니다")
+        quiz_items = ()
+    show_trainer_dashboard(records_store, trainer, quiz_items)
     st.stop()
 records = require_study(records_store, accounts)
 

@@ -33,6 +33,13 @@ def _approved_quiz(db, journey_case_ids):
     return items
 
 
+def course_quiz_items(path):
+    """교육 담당자 화면의 효과 집계에 쓰는 사전·사후 문항. 코일 사례 전체를 읽지 않고 문항만 가져옵니다."""
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        return [item for item in _approved_quiz(db, set()) if item["quiz_kind"] in ("사전", "사후")]
+
+
 def _observations(db, case_id):
     values = db.execute(
         "SELECT * FROM stand_observation WHERE case_id = ? ORDER BY stand_no", (case_id,),

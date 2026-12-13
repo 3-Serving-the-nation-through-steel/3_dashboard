@@ -71,3 +71,27 @@ def test_josa_and_label_names_read_naturally():
     assert josa("롤 간격", "은", "는") == "롤 간격은"
     assert josa("토크", "은", "는") == "토크는"
     assert label_names(["Anomaly_Electric_2"]) == "전동기 이상 · Stand 2"
+
+
+def test_record_reads_are_reused_until_something_is_saved(tmp_path, monkeypatch):
+    """속도 개선: 한 화면 안에서 같은 조회는 DB에 한 번만 가고, 저장하면 다시 읽습니다."""
+    import records_db
+    from db_bridge import BASE, course_quiz_items
+
+    # 실제 secrets.toml(팀 외부 DB)을 읽지 않게 비웁니다.
+    monkeypatch.setattr(records_db.st, "secrets", {})
+    store = records_db.open_study(tmp_path / "records.db", seed_path=BASE / "local.db")
+    assert store.backend_label == "로컬 SQLite"
+    learner = store.issue_session("캐시시험")
+    trips = []
+    original = learner._transaction
+    monkeypatch.setattr(learner, "_transaction", lambda write=True: trips.append(write) or original(write))
+
+    assert learner.access_code()            # 발급할 때 받은 코드를 그대로 씀
+    assert not learner.has_judgment("D6-14233") and not learner.has_judgment("D6-14680")
+    assert learner.quiz_answers() == {} and learner.quiz_answers() == {}
+    assert len(trips) == 2                   # 판단 목록 1번 + 문항 응답 1번
+
+    item = course_quiz_items(BASE / "service.db")[0]
+    learner.save_quiz([item], [item["answer_index"]])
+    assert learner.quiz_answers() == {item["quiz_id"]: 1}   # 저장 뒤에는 새로 읽음

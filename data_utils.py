@@ -10,8 +10,9 @@ SITE_NOTE = "실제 설비 기준 아님 · 합성 데이터로 만든 교육용
 
 VARIABLES = {
     "reduction": ("압하율", "%"),
-    "force": ("압연력", "N"),
-    "torque": ("토크", "N·m"),
+    # 원본 값은 N, N·m입니다. 자릿수가 커서 읽기 어려워 화면에서는 MN, kN·m로 바꿔 보여 줍니다.
+    "force": ("압연력", "MN"),
+    "torque": ("토크", "kN·m"),
     "motor_power": ("모터 출력", "kW"),
     "roll_speed": ("롤 속도", "단위 미기재"),
     "gap": ("롤 간격", "mm"),
@@ -58,8 +59,17 @@ def source_label(data):
     return " · ".join(parts)
 
 
+# 원본 값에 곱해 화면 단위로 바꾸는 배율. 모든 화면이 같은 단위로 보이도록 여기 한 곳에서 정합니다.
+DISPLAY_SCALE = {"reduction": 100, "force": 1e-6, "torque": 1e-3}
+
+
 def display_value(variable, value):
-    return value * 100 if variable == "reduction" else value
+    return value * DISPLAY_SCALE.get(variable, 1)
+
+
+def tension_text(value):
+    """장력(원본 N)을 다른 화면과 같은 kN으로 표시합니다."""
+    return f"{value / 1000:,.1f} kN"
 
 def normal_progress(visited_stands, visited_vars):
     return len(set(visited_stands) & set(range(1, 6))), len(set(visited_vars) & set(VARIABLES))

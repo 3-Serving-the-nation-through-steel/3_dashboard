@@ -5,7 +5,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from data_utils import VARIABLES, display_value
+from data_utils import VARIABLES, display_value, tension_text
 from glossary import PROCESS_STAGES
 
 
@@ -208,7 +208,7 @@ def show_factory_mill_viewer(case, route, inputs):
     stops = _mill_stops(case, "reduction")
     tension = case.get("tension", ())
     if len(tension) == 6:
-        stops[3]["metrics"].append(("S3 출측 · S4 입측 장력", _number(tension[3], "N")))
+        stops[3]["metrics"].append(("S3 출측 · S4 입측 장력", tension_text(tension[3])))
     route_emphasis = {
         "제선": "고로에서 철광석을 환원", "제강": "전로에 산소를 불어넣어",
         "연주": "냉각·응고", "열연": "가열한 슬래브를 롤로 눌러",

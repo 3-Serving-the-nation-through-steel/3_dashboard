@@ -70,9 +70,12 @@ class Course:
             and case.get("has_full_baseline", True)
             and (case.get("eval_scheme", "A") == "A" or case_id in self.journey_cases)
         }
-        self.analysis_cases = {
-            case_id: case for case_id, case in self.practice_cases.items() if not case.get("hide_ai_first")
-        }
+        # 이상 사례 분석 화면이 정상 코일로 시작하지 않도록 실제 이상(원본 라벨 있음) 사례를 앞에 둡니다.
+        # 정상·오탐 사례도 비교용으로 남겨 두되 뒤로 보냅니다. sorted는 같은 그룹 안의 순서를 그대로 지킵니다.
+        self.analysis_cases = dict(sorted(
+            ((case_id, case) for case_id, case in self.practice_cases.items() if not case.get("hide_ai_first")),
+            key=lambda item: not item[1]["labels"],
+        ))
         self.normals = {k: c for k, c in self.practice_cases.items() if not c["labels"] and not c["pred"]}
         self.pre_items = [item for item in data.get("approved_quiz", ()) if item["quiz_kind"] == "사전"]
         self.post_items = [item for item in data.get("approved_quiz", ()) if item["quiz_kind"] == "사후"]

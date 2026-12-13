@@ -137,9 +137,6 @@ def show_results(course):
         continue_from_records(records)
     completed = sum(normal_progress(p["stands"], p["variables"]) == (5, 6)
                     for p in st.session_state.learn.values())
-    columns = st.columns(3)
-    columns[0].metric("정상 공정 탐색 완료", f"{completed}건")
-    columns[1].metric("교육용 인계 기록", f"{len(st.session_state.reports)}건")
     reports = st.session_state.reports
     try:
         reviews = records.report_reviews() if reports else {}
@@ -151,10 +148,41 @@ def show_results(course):
                 for case_id, report in reports.items()}
     reviewed = {case_id for case_id, report in reports.items()
                 if report.get("reviewed") or feedback[case_id] is not None}
-    columns[2].metric("교육 역할 검토", "—" if reviews is None else f"{len(reviewed)}건")
+    if local_study:
+        try:
+            # 이 화면이 쓰는 기록 다섯 가지를 DB 한 번 왕복으로 읽습니다.
+            local_study.prefetch("judged", "counts", "quiz", "history")
+        except RecordsError:
+            logger.exception("학습 결과 기록 미리 읽기 실패")
+    practice = course.practice_progress() if local_study else None
+
+    # 숫자만 늘어놓지 않고, 0건이면 무엇을 하면 채워지는지 바로 아래에 알려 줍니다.
+    st.subheader("학습 활동")
+    columns = st.columns(4)
+    with columns[0]:
+        st.metric("정상 공정 탐색", f"{completed}건",
+                  help="정상 공정 이해에서 한 코일로 S1~S5와 수치 6개를 모두 확인한 코일 수입니다.")
+        if not completed:
+            st.caption("정상 공정 이해에서 S1~S5와 수치 6개를 모두 확인하면 1건이 돼요.")
+    with columns[1]:
+        if practice is None:
+            st.metric("판단 연습", "—")
+        else:
+            done, total = practice
+            st.metric("판단 연습", f"{done}/{total}건")
+            if done < total:
+                st.caption("대응 훈련이나 A~E 코일 학습에서 예비 판단을 저장하면 채워져요.")
+    with columns[2]:
+        st.metric("인계 보고 작성", f"{len(reports)}건")
+        if not reports:
+            st.caption("대응 훈련에서 인계 보고를 제출하면 채워져요.")
+    with columns[3]:
+        st.metric("담당자 검토 완료", "—" if reviews is None else f"{len(reviewed)}건")
+        if reports and not reviewed and reviews is not None:
+            st.caption("교육 담당자가 검토하면 피드백이 아래에 보여요.")
     for case_id, report in reports.items():
-        status = "검토 완료" if case_id in reviewed else "작성 완료"
-        with st.expander(f"{case_id} · {status}"):
+        status = "검토 완료" if case_id in reviewed else "검토 대기"
+        with st.expander(f"인계 보고 {case_id} · {status}"):
             st.write(report["judgment"])
             st.text(report["memo"])
             if feedback[case_id] is not None:
@@ -163,28 +191,30 @@ def show_results(course):
     show_assessment_results()
     if local_study:
         try:
-            judgments, assessments = local_study.saved_counts()
+            _, assessments = local_study.saved_counts()
             quiz_answers = local_study.quiz_answers()
             history = local_study.journey_history()
         except RecordsError:
             logger.exception("학습 결과 화면의 저장 건수 조회 실패")
             st.warning("기록 DB에서 저장 건수를 읽지 못했습니다.")
         else:
-            st.info(f"이 학습 세션의 저장 기록 · 예비 판단 {judgments}건 · ROLL WATCH 평가 {assessments}건")
+            st.subheader("문항과 평가")
+            rows = []
+            for kind in ("사전", "사례", "사후") if data["approved_quiz"] else ():
+                quiz_ids = [item["quiz_id"] for item in data["approved_quiz"] if item["quiz_kind"] == kind]
+                submitted = [quiz_answers[quiz_id] for quiz_id in quiz_ids if quiz_id in quiz_answers]
+                # 사전 문항은 학습 전 실력 확인용이라 이 화면에서는 정답 수를 보여 주지 않습니다.
+                correct = "—" if kind == "사전" or not submitted else f"{sum(submitted)}/{len(submitted)}개"
+                rows.append({"구분": f"{kind} 문항", "제출": f"{len(submitted)}/{len(quiz_ids)}개", "정답": correct})
+            rows.append({"구분": "종합 평가", "제출": f"{assessments}회", "정답": "—"})
+            st.dataframe(rows, hide_index=True, width="stretch")
             if history:
-                rows = {}
+                stages = {}
                 for case_id, stage in history:
-                    rows.setdefault(case_id, []).append(stage)
+                    stages.setdefault(case_id, []).append(stage)
+                st.subheader("A~E 코일 학습 기록")
                 st.dataframe(
-                    [{"코일": case_id, "기록된 단계": " · ".join(stages)} for case_id, stages in rows.items()],
-                    hide_index=True,
+                    [{"코일": case_id, "거친 단계": " · ".join(steps)} for case_id, steps in stages.items()],
+                    hide_index=True, width="stretch",
                 )
-            if data["approved_quiz"]:
-                for kind in ("사전", "사례", "사후"):
-                    quiz_ids = [item["quiz_id"] for item in data["approved_quiz"] if item["quiz_kind"] == kind]
-                    submitted = [quiz_answers[quiz_id] for quiz_id in quiz_ids if quiz_id in quiz_answers]
-                    result = f"{kind} 답안 {len(submitted)}/{len(quiz_ids)}개 저장"
-                    if kind != "사전" and submitted:
-                        result += f" · {sum(submitted)}/{len(submitted)}개 정답"
-                    st.write(result)
     st.caption("학습 코드로 다시 들어오면 내 기록을 확인할 수 있습니다.")
