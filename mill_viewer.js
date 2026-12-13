@@ -410,6 +410,8 @@ export default function({parentElement, data, setStateValue}) {
     const controls = [...parentElement.querySelectorAll("[data-action]")];
     const action = name => controls.find(button => button.dataset.action === name);
     const play = action("play");
+    const speedButton = action("speed");
+    const speeds = [1, 2, 4];
     const fallback = parentElement.querySelector(".mill3d-fallback");
     const viewport = parentElement.querySelector(".mill3d-view");
     const routeStatus = parentElement.querySelector("[data-route-status]");
@@ -419,13 +421,13 @@ export default function({parentElement, data, setStateValue}) {
     const home = () => mode === "factory" ? [-.29, .68] : [-.45, .55];
     let mode = data.route && data.initialView !== "mill" ? "factory" : "mill";
     let yaw, pitch, zoom = 1, closer = 0, selected = data.initialStop, lastFactoryStop = 0;
-    let renderer, camera, drag, animation = 0, phase = 0, previous = 0, playing = false;
+    let renderer, camera, drag, animation = 0, phase = 0, previous = 0, playing = false, speed = 1;
     let move = null, routeStarted = false, visible = true;
     let millAim = 0, millMove = null;
     const savedPose = data.syncStop && studyPoses.get(parentElement);
 
     function rememberStudyPose() {
-        if (data.syncStop) studyPoses.set(parentElement, {yaw, pitch, zoom, closer, phase, playing, millAim, millMove});
+        if (data.syncStop) studyPoses.set(parentElement, {yaw, pitch, zoom, closer, phase, playing, speed, millAim, millMove});
     }
 
     function siteButtons(container) {
@@ -478,7 +480,7 @@ export default function({parentElement, data, setStateValue}) {
     }
     function render(now) {
         animation = 0;
-        if (playing && previous) phase += Math.min((now-previous)/1000, .05);
+        if (playing && previous) phase += Math.min((now-previous)/1000, .05) * speed;
         previous = playing ? now : 0;
         if (millMove) {
             const progress = clamp((now - millMove.start) / standApproachTime, 0, 1);
@@ -614,6 +616,14 @@ export default function({parentElement, data, setStateValue}) {
         play.textContent = mode === "factory" ? "▶ 공정 순서 재생" : "▶ 공정 재생";
         play.setAttribute("aria-pressed", "false");
     }
+    // 재생이 느리다는 의견에 따라 1배 → 2배 → 4배 순서로 바꿉니다.
+    function setSpeed(value) {
+        speed = speeds.includes(value) ? value : 1;
+        const next = speeds[(speeds.indexOf(speed) + 1) % speeds.length];
+        speedButton.textContent = `${speed}×`;
+        speedButton.setAttribute("aria-label", `재생 속도 ${speed}배, 누르면 ${next}배`);
+        speedButton.title = `재생 속도 ${speed}배 (누르면 ${next}배)`;
+    }
     function startPlaying() {
         playing = true;
         play.textContent = "Ⅱ 일시정지";
@@ -719,6 +729,7 @@ export default function({parentElement, data, setStateValue}) {
     changeView(mode, false);
     if (savedPose) {
         ({yaw, pitch, zoom, closer, phase, millAim, millMove} = savedPose);
+        setSpeed(savedPose.speed);
         if (savedPose.playing) startPlaying();
     }
     init();
@@ -733,6 +744,7 @@ export default function({parentElement, data, setStateValue}) {
             // UAT 4차: 공정 순서 재생 중에는 카메라가 재생을 따라가서 전체 보기가 듣지 않았습니다. 재생을 멈추고 돌아갑니다.
             case "reset": if (playing) pause(); resetCamera(); schedule(); break;
             case "fullscreen": toggleFullscreen(); break;
+            case "speed": setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length]); break;
             case "focus": focusCamera(); break;
             case "previous": choose(selected - 1); break;
             case "next": choose(selected + 1); break;
