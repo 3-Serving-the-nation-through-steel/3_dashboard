@@ -88,7 +88,12 @@ def show_normal(course):
             if variable not in progress["variables"]:
                 progress["variables"].append(variable)
             graph(case, variable, stand, course.data["normal_p95"])
-            course.next_lesson(MENU_GLOSSARY, check="normal")
+            n_stands, n_vars = normal_progress(progress["stands"], progress["variables"])
+            done = n_stands == 5 and n_vars == 6
+            if not done:
+                st.caption(f"오른쪽 학습 체크리스트를 모두 채우면 다음으로 넘어갈 수 있어요 "
+                           f"· 스탠드 {n_stands}/5 · 수치 {n_vars}/6")
+            course.next_lesson(MENU_GLOSSARY, check="normal", ready=done)
         with checklist.container(key="normal_process_checklist"):
             show_normal_checklist(progress)
 
@@ -103,4 +108,5 @@ def show_glossary_page(course):
 def show_journey(course):
     case_journey.show_case_journey(course.data, course.local_study, course.service_path,
                                    cases=course.journey_cases, show_coil=show_coil,
-                                   show_diagram=show_journey_diagram)
+                                   show_diagram=show_journey_diagram,
+                                   next_lesson=lambda: course.next_lesson(MENU_ANALYSIS))

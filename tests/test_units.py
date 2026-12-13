@@ -61,3 +61,13 @@ def test_completion_needs_seven_of_ten_post_answers():
     assert completion(items, answers(7))["passed"]
     assert not completion(items, answers(6))["passed"]
     assert completion(items, {}) is None
+
+
+def test_josa_and_label_names_read_naturally():
+    """어색한 조사와 Anomaly_ 같은 원본 라벨이 화면에 그대로 나오지 않습니다."""
+    from data_utils import josa, label_names
+
+    assert josa("‘다음 · 사전 문항’", "을", "를") == "‘다음 · 사전 문항’을"
+    assert josa("롤 간격", "은", "는") == "롤 간격은"
+    assert josa("토크", "은", "는") == "토크는"
+    assert label_names(["Anomaly_Electric_2"]) == "전동기 이상 · Stand 2"
