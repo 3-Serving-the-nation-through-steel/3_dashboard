@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from chart_cache import show_chart
-from data_utils import SITE_NOTE, VARIABLES, display_value
+from data_utils import SITE_NOTE, VARIABLES, display_value, tension_text
 from glossary import PROCESS_TERMS, VARIABLE_GUIDE, VARIABLE_GUIDE_EMPHASIS
 from mill_diagram import mill_diagram
 
@@ -137,7 +137,7 @@ def stand_table(case, stand):
     st.caption("제품군 참고값은 정상 대표값이고, 유사 정상 관측값은 예제에 연결된 정상 코일 한 건의 값입니다.")
     tension = case.get("tension")
     if tension and len(tension) == 6:
-        st.markdown(f"**장력** · 입측 {tension[stand - 1]:,.0f} N · 출측 {tension[stand]:,.0f} N")
+        st.markdown(f"**장력** · 입측 {tension_text(tension[stand - 1])} · 출측 {tension_text(tension[stand])}")
         st.caption(PROCESS_TERMS["장력"])
 
 

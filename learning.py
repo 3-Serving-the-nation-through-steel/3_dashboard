@@ -150,7 +150,7 @@ def show_learning_goals():
 
 
 def _variable_text(variable, value):
-    precision = {"force": 0, "torque": 0, "gap": 3}.get(variable, 2)
+    precision = {"force": 3, "gap": 3}.get(variable, 2)
     return f"{display_value(variable, value):,.{precision}f}"
 
 
@@ -186,12 +186,13 @@ def _observation_sentence(case, stand, name, observed, reference, direction):
 
 
 def show_analysis_example():
-    with st.container(border=True):
-        st.markdown("**먼저 같이 읽어 보기 · 예시 숫자**")
+    # 한 번 비교를 저장한 뒤에는 접어 두어 화면을 짧게 합니다. 필요하면 다시 펼쳐 볼 수 있습니다.
+    first_time = not st.session_state.get("analysis_evidence")
+    with st.expander("숫자 읽는 법 예시", expanded=first_time):
         left, right = st.columns(2)
-        left.metric("S2 압연력 관측값", "110 N")
-        right.metric("S2 정상 참고값", "100 N")
-        st.write("110은 100보다 10만큼 큽니다. 기록할 사실은 ‘**S2 압연력이 정상 참고값보다 높다**’입니다.")
+        left.metric("S2 압연력 관측값", "11.0 MN")
+        right.metric("S2 정상 참고값", "10.0 MN")
+        st.write("11.0은 10.0보다 1.0만큼 큽니다. 기록할 사실은 ‘**S2 압연력이 정상 참고값보다 높다**’입니다.")
         st.caption("다음에는 같은 위치의 압하율을 비교합니다. 참고값과의 차이는 추가로 살펴볼 단서입니다.")
 
 

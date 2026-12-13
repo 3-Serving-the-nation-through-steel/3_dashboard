@@ -62,8 +62,11 @@ def show_normal(course):
     with st.container(key="normal_process_layout"):
         lesson, checklist = st.columns([3, 1.1], gap="medium") if normals else (st.container(), None)
         with lesson:
-            show_learning_goals()
-            show_basic_terms()
+            # 처음 들어올 때만 펼쳐 두고, 이 단계를 마친 뒤에는 접어서 화면을 짧게 합니다.
+            first_time = not st.session_state.get("dashboard_checkpoints", {}).get("normal")
+            with st.expander("교육 목표와 기본 용어", expanded=first_time):
+                show_learning_goals()
+                show_basic_terms()
             if not normals:
                 st.info("지금은 정상 기준을 비교할 코일이 없습니다.")
                 course.next_lesson(MENU_GLOSSARY)
@@ -73,26 +76,29 @@ def show_normal(course):
             course.record_visit(case_id, "A", "B")
             stage = show_normal_mill_viewer(case)
 
-            st.subheader("선택한 코일의 수치 읽기")
-            show_coil(case)
             progress = st.session_state.learn.setdefault(case_id, {"stands": [], "variables": []})
             stand = stage if 1 <= stage <= 5 else None
-            if stand is not None:
-                if stand not in progress["stands"]:
-                    progress["stands"].append(stand)
-                stand_table(case, stand)
-
-            st.subheader("다섯 스탠드의 값 비교")
-            variable = st.selectbox("살펴볼 공정 변수", list(VARIABLES), key=f"var_{case_id}",
-                                    format_func=lambda x: VARIABLES[x][0])
-            if variable not in progress["variables"]:
-                progress["variables"].append(variable)
-            graph(case, variable, stand, course.data["normal_p95"])
+            if stand is not None and stand not in progress["stands"]:
+                progress["stands"].append(stand)
+            # 표와 그래프를 탭으로 나눠 한 번에 보이는 양을 줄입니다. 체크리스트의 수치 6개는 그래프 탭에서 채웁니다.
+            numbers, compare = st.tabs(("선택한 코일의 수치 읽기", "다섯 스탠드의 값 비교"))
+            with numbers:
+                show_coil(case)
+                if stand is None:
+                    st.caption("위 그림에서 S1~S5를 고르면 그 스탠드의 수치 표가 나와요.")
+                else:
+                    stand_table(case, stand)
+            with compare:
+                variable = st.selectbox("살펴볼 공정 변수", list(VARIABLES), key=f"var_{case_id}",
+                                        format_func=lambda x: VARIABLES[x][0])
+                if variable not in progress["variables"]:
+                    progress["variables"].append(variable)
+                graph(case, variable, stand, course.data["normal_p95"])
             n_stands, n_vars = normal_progress(progress["stands"], progress["variables"])
             done = n_stands == 5 and n_vars == 6
             if not done:
                 st.caption(f"오른쪽 학습 체크리스트를 모두 채우면 다음으로 넘어갈 수 있어요 "
-                           f"· 스탠드 {n_stands}/5 · 수치 {n_vars}/6")
+                           f"· 스탠드 {n_stands}/5(그림에서 선택) · 수치 {n_vars}/6('다섯 스탠드의 값 비교' 탭에서 선택)")
             course.next_lesson(MENU_GLOSSARY, check="normal", ready=done)
         with checklist.container(key="normal_process_checklist"):
             show_normal_checklist(progress)
