@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from io import StringIO
 import json
-from os import name as os_name
+from os import getenv, name as os_name
 from pathlib import Path
 import re
 from secrets import choice
@@ -97,9 +97,23 @@ def local_engine(path, seed_path=None, *, schema=None):
     return engine
 
 
+def local_records_forced():
+    """로컬에서 팀 외부 DB 대신 로컬 SQLite를 쓸지 (UAT 4차: 로컬 실행이 느리고 시험 기록이 팀 DB에 남던 문제).
+
+    실행할 때 환경변수 ROLL_WATCH_LOCAL_RECORDS=1을 주거나, 내 PC의 .streamlit/secrets.toml 맨 위에
+    local_records = true 를 넣으면 [connections.records]가 있어도 로컬 SQLite를 씁니다. 배포 앱에는 넣지 않습니다.
+    """
+    if getenv("ROLL_WATCH_LOCAL_RECORDS", "").strip().lower() in ("1", "true", "yes"):
+        return True
+    try:
+        return st.secrets.get("local_records") is True
+    except (StreamlitSecretNotFoundError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def open_study(path, session_key=None, *, seed_path=None):
     try:
-        external = "records" in st.secrets.get("connections", {})
+        external = "records" in st.secrets.get("connections", {}) and not local_records_forced()
     except StreamlitSecretNotFoundError as exc:
         if exc.__cause__:
             logger.error("Secrets 파일을 읽지 못했습니다 · %s", type(exc.__cause__).__name__)

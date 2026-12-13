@@ -30,8 +30,9 @@ _FIGURES = """
 .term-figure .bars { display:grid; gap:6px; }
 .term-figure .bar { padding:4px 8px; min-width:124px; border-radius:4px; background:#176e9e; color:white; font-style:normal; }
 .term-figure .ref { min-width:102px; width:fit-content; background:#526b7c; }
-.term-figure .formula { background:white; padding:8px 11px; border-radius:7px; text-align:center; }
-.term-figure .tag { padding:6px 8px; border-radius:6px; background:white; text-align:center; }
+/* 어두운 테마에서 흰 바탕에 밝은 글자가 되어 안 보이던 문제 (UAT 4차): 테마 색을 따릅니다. */
+.term-figure .formula { background:var(--rw-surface, white); color:var(--rw-ink, #154c71); padding:8px 11px; border-radius:7px; text-align:center; }
+.term-figure .tag { padding:6px 8px; border-radius:6px; background:var(--rw-surface, white); color:var(--rw-ink, #154c71); text-align:center; }
 </style>
 """
 

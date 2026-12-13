@@ -20,6 +20,14 @@
 
 3. 터미널에 표시되는 `Local URL`을 브라우저에서 엽니다.
 
+**로컬에서 빠르게, 팀 기록 DB를 건드리지 않고 실행하기.** `.streamlit/secrets.toml`에 `[connections.records]`(팀 외부 DB)가 있으면 로컬 실행도 외부 DB를 씁니다. 그러면 화면을 바꿀 때마다 DB를 오가느라 느리고, 시험으로 만든 학습자가 팀 DB에 남습니다. 내 PC의 `.streamlit/secrets.toml` **맨 위**(어떤 `[...]` 줄보다 위)에 아래 한 줄을 넣으면 로컬 `data/learning_records.db`를 씁니다. 배포 앱의 Secrets에는 넣지 않습니다.
+
+```toml
+local_records = true
+```
+
+한 번만 로컬 DB로 켜려면 PowerShell에서 `$env:ROLL_WATCH_LOCAL_RECORDS="1"; python -m streamlit run app.py --server.address=localhost`처럼 실행해도 됩니다.
+
 `data/service.db`가 있으면 해당 기준 DB를 사용합니다. 이 브랜치의 v0.2.3으로 로컬 시험을 하려면 **팀 시험 배포** 절의 `[service_preview]` 설정을 `.streamlit/secrets.toml`에 추가합니다. 기준 DB 없이 실행할 때는 `data/cases.json`을, 이 파일도 없으면 저장소의 `sample_data/cases.json` 예제를 사용합니다.
 
 화면 오른쪽 위 **테마 선택**에서 밝게 또는 어둡게를 고를 수 있습니다. 처음 열면 어두운 테마가 적용됩니다.

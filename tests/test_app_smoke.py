@@ -153,3 +153,16 @@ def test_training_lists_all_four_practice_cases(make_app):
     assert len(choices) == 4 and any("베어링" in c for c in choices) and any("압하율" in c for c in choices)
     progress = app.sidebar.get("progress")[0].proto.text
     assert progress.startswith("진행 ") and f"/{len(ALL_MENUS) - 1}단계" in progress
+
+
+@pytest.mark.parametrize("menu", ALL_MENUS)
+def test_sidebar_guide_for_every_screen(make_app, menu, monkeypatch):
+    """UAT 4차 길라잡이: 모든 화면에서 사이드바에 '이 화면에서 할 일'이 보입니다."""
+    import course
+    monkeypatch.setattr(course.Course, "assessment_finished", lambda self: True)
+    app = start_new_learner(make_app())
+    unlock_all(app)
+    app.session_state["learn_page"] = menu
+    app.run()
+    assert not errors(app)
+    assert any(f"길라잡이 · {menu}" in block.value for block in app.sidebar.markdown)

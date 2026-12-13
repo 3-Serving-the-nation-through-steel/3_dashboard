@@ -619,6 +619,22 @@ export default function({parentElement, data, setStateValue}) {
         play.textContent = "Ⅱ 일시정지";
         play.setAttribute("aria-pressed", "true");
     }
+    const fullscreenButton = action("fullscreen");
+    const fullscreenTarget = parentElement.querySelector(".mill3d");
+    function toggleFullscreen() {
+        const doc = parentElement.ownerDocument;
+        if (doc.fullscreenElement) doc.exitFullscreen?.();
+        else fullscreenTarget?.requestFullscreen?.().catch(() => {});
+    }
+    if (fullscreenButton) {
+        if (!fullscreenTarget?.requestFullscreen) fullscreenButton.hidden = true;
+        listen(parentElement.ownerDocument, "fullscreenchange", () => {
+            const on = parentElement.ownerDocument.fullscreenElement === fullscreenTarget;
+            fullscreenButton.textContent = on ? "전체 화면 끝내기" : "⛶ 전체 화면";
+            fullscreenButton.setAttribute("aria-pressed", String(on));
+            schedule();
+        });
+    }
     function resetCamera() {
         [yaw, pitch] = home();
         closer = 0;
@@ -714,7 +730,9 @@ export default function({parentElement, data, setStateValue}) {
         switch (button.dataset.action) {
             case "zoom-in": changeZoom(1.20); break;
             case "zoom-out": changeZoom(1/1.20); break;
-            case "reset": resetCamera(); break;
+            // UAT 4차: 공정 순서 재생 중에는 카메라가 재생을 따라가서 전체 보기가 듣지 않았습니다. 재생을 멈추고 돌아갑니다.
+            case "reset": if (playing) pause(); resetCamera(); schedule(); break;
+            case "fullscreen": toggleFullscreen(); break;
             case "focus": focusCamera(); break;
             case "previous": choose(selected - 1); break;
             case "next": choose(selected + 1); break;

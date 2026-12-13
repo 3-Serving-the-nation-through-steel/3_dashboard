@@ -122,3 +122,21 @@ def test_learner_text_hides_internal_names():
         for (body,) in db.execute("SELECT body_md FROM edu_content"):
             assert not internal.search(material_body(body))
     assert plain("같은 데이터(평가 A)에서는") == "같은 데이터에서는"
+
+
+def test_local_records_switch_overrides_external_db(monkeypatch, tmp_path):
+    """UAT 4차: secrets에 팀 외부 DB가 있어도 local_records 설정이면 로컬 SQLite를 씁니다."""
+    import records_db
+    from db_bridge import BASE
+
+    fake = {"connections": {"records": {"url": "postgresql://example.invalid/db"}}, "local_records": True}
+    monkeypatch.setattr(records_db.st, "secrets", fake)
+    monkeypatch.delenv("ROLL_WATCH_LOCAL_RECORDS", raising=False)
+    store = records_db.open_study(tmp_path / "records.db", seed_path=BASE / "local.db")
+    assert store.backend_label == "로컬 SQLite"
+
+    monkeypatch.setattr(records_db.st, "secrets", {**fake, "local_records": False})
+    monkeypatch.setenv("ROLL_WATCH_LOCAL_RECORDS", "1")
+    assert records_db.local_records_forced()
+    monkeypatch.delenv("ROLL_WATCH_LOCAL_RECORDS")
+    assert not records_db.local_records_forced()

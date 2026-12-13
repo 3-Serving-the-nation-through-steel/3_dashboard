@@ -461,7 +461,7 @@ def _compare(case, local, path, focus):
         st.markdown(f"**{prediction}** · 원본 라벨 **{truth}**")
         st.write(f"분류 결과 {CLASS_NAMES[case['kind']]} · AI 이상 점수 {case['p']:.{score_digits}f}")
         st.caption(f"AI 예측 모델 · 판정 기준 {threshold:.{threshold_digits}f}",
-                   help=f"저장된 예측의 판정 임계값은 {threshold:.6f}입니다.")
+                   help=f"저장된 예측의 판정 기준값은 {threshold:.6f}입니다.")
         st.caption(AI_NOTE)
     if case["kind"] in ("FP", "FN"):
         st.warning("AI 예측과 원본 라벨이 달랐습니다. 관측 수치와 정상 범위를 함께 검토해 보세요.")
@@ -540,17 +540,26 @@ def _quiz_form(case_id, items, pending, local):
     _go(3 if back and not index else 4)
 
 
+def _next_card(next_lesson):
+    """A~E를 마친 뒤 다음 메뉴로 가는 카드 (UAT 4차: 버튼이 작아 '이상 사례 분석'으로 가는 길이 안 보였음)."""
+    if not next_lesson:
+        return
+    with st.container(border=True, key="journey_next_card"):
+        st.markdown("#### 다음 학습 · 이상 사례 분석")
+        st.write("A~E 코일 학습을 마쳤어요. 다른 코일을 더 봐도 되고, 다음 단계에서 새 코일의 관측값과 "
+                 "정상 참고값을 비교해 볼 수도 있어요.")
+        next_lesson()
+
+
 def _evaluate(case, local, all_quiz, next_lesson=None):
     items = [item for item in all_quiz if item["case_id"] == case["id"]]
     if not items:
         _intro("사례 문항을 확인하세요", "문항이 있는 다른 코일에서 학습을 이어갈 수 있습니다.")
         st.info("이 코일에 연결된 검토 문항이 없습니다.")
         _buttons(4)
-        with st.container(horizontal=True, horizontal_alignment="distribute"):
-            if st.button("다른 코일 선택", key="journey_no_quiz_finish"):
-                _go(0)
-            if next_lesson:
-                next_lesson()
+        if st.button("다른 코일 선택", key="journey_no_quiz_finish"):
+            _go(0)
+        _next_card(next_lesson)
         return
     answer_map = local.quiz_answers()
     pending = [item for item in items if item["quiz_id"] not in answer_map]
@@ -571,11 +580,9 @@ def _evaluate(case, local, all_quiz, next_lesson=None):
             st.caption("이 학습 기록을 나중에 다시 열 때 사용합니다.")
             st.code(format_code(st.session_state.study_access_code), language=None)
         st.download_button("학습 기록 내려받기", local.export_csv(), "roll_watch_records.csv", "text/csv")
-        with st.container(horizontal=True, horizontal_alignment="distribute"):
-            if st.button("다른 코일 선택", key="journey_finish"):
-                _go(0)
-            if next_lesson:
-                next_lesson()
+        if st.button("다른 코일 선택", key="journey_finish"):
+            _go(0)
+        _next_card(next_lesson)
         _buttons(4)
 
 

@@ -52,10 +52,10 @@ def show_analysis(course):
         with prediction:
             threshold = case.get("threshold", data["threshold"])
             precision = 3 if case.get("eval_scheme") == "B" else 4
-            # 원본 임계값은 화면에 한 번만 보이도록 도움말로 옮깁니다.
+            # 원본 판정 기준값은 화면에 한 번만 보이도록 도움말로 옮깁니다.
             st.metric("AI 이상 점수", f"{case['p']:.3f}",
-                      help=f"저장된 예측의 판정 임계값은 {threshold:.6f}입니다.")
-            st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 임계값 {threshold:.{precision}f}")
+                      help=f"저장된 예측의 판정 기준값은 {threshold:.6f}입니다.")
+            st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 기준값 {threshold:.{precision}f}")
         with label:
             st.metric("분류 결과 비교", CLASS_NAMES[case["kind"]])
             st.write(f"합성 데이터 원본 라벨 · {label_names(case['labels'])}")
