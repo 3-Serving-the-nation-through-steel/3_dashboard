@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from chart_cache import frame_key, show_chart
-from data_utils import AI_NOTE, CLASS_NAMES, SITE_NOTE, VARIABLES, josa, label_names
+from data_utils import AI_NOTE, AI_SCORE_HELP, CLASS_NAMES, SITE_NOTE, VARIABLES, josa, label_names
 from db_bridge import case_materials, nearby_observations
 from glossary import PROCESS_STAGES, VARIABLE_GUIDE
 from records_db import RecordsError
@@ -459,7 +459,8 @@ def _compare(case, local, path, focus):
     with st.container(border=True, key="journey_ai"):
         st.markdown("#### AI 예측과 원본 정답")
         st.markdown(f"**{prediction}** · 원본 정답 **{truth}**")
-        st.write(f"분류 결과 {CLASS_NAMES[case['kind']]} · AI 이상 점수 {case['p']:.{score_digits}f}")
+        st.markdown(f"분류 결과 {CLASS_NAMES[case['kind']]} · AI 이상 점수 {case['p']:.{score_digits}f}",
+                    help=AI_SCORE_HELP)
         st.caption(f"AI 예측 모델 · 판정 기준 {threshold:.{threshold_digits}f}",
                    help=f"저장된 예측의 판정 기준값은 {threshold:.6f}입니다.")
         st.caption(AI_NOTE)

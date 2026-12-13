@@ -11,7 +11,7 @@ import streamlit as st
 
 from data_utils import VARIABLES
 from glossary import COMPARISON_TERMS, PROCESS_STAGES, PROCESS_TERMS, VARIABLE_GUIDE, VARIABLE_GUIDE_EMPHASIS
-from process_faq import match_faq
+from process_faq import load_faq, match_faq
 from process_lab import ROUTE
 
 
@@ -47,6 +47,7 @@ _VISO = {
     "롤 간격": _ROLLS + '<span>↕ 롤 사이의 틈</span>',
     "제품군 정상 참고값": '<span class="bars"><i class="bar">관측 110</i><i class="bar ref">참고 100</i></span><span>+10%</span>',
     "참고값 대비 편차": '<span class="formula">(110 − 100) ÷ 100 × 100<br>+10%</span>',
+    "AI 이상 점수": '<span class="formula">점수 0.276 &lt; 기준 0.310<br>정상 분류</span><span>원본 이상 → 미탐</span>',
     "AI 예측과 원본 정답": '<span class="tag">AI<br>정상</span><span>≠</span><span class="tag">원본<br>이상</span><span>미탐</span>',
 }
 
@@ -60,6 +61,7 @@ _VISUAL_TEXT = {
     "롤 간격": "위아래 롤 사이의 틈입니다.",
     "제품군 정상 참고값": "관측값 110은 정상 참고값 100보다 10퍼센트 높습니다.",
     "참고값 대비 편차": "관측값 110에서 참고값 100을 빼고 참고값으로 나누면 10퍼센트입니다.",
+    "AI 이상 점수": "점수 0.276은 기준 0.310보다 낮아 정상으로 분류됩니다. 원본이 이상이면 미탐입니다.",
     "AI 예측과 원본 정답": "원본에 이상이 있는데 AI가 정상으로 분류하면 미탐입니다.",
 }
 
@@ -76,6 +78,7 @@ _TERM_EMPHASIS = {
     "제품군 정상 참고값": ("같은 제품군과 같은 스탠드",),
     "유사 정상 코일": ("예제에 연결된 정상 코일 한 건",),
     "참고값 대비 편차": ("비교 기준보다 얼마나 높거나 낮은지",),
+    "AI 이상 점수": ("확률은 아닙니다", "판정 기준값 이상이면 이상 경보"),
     "AI 예측과 원본 정답": ("모델이 공정 수치를 보고 붙인 분류", "합성 데이터를 만들 때 기록한 이상 여부"),
     "정탐·오탐·미탐·정상 일치": (
         "이상 사례에 모델이 경보를 낸", "정상 사례에 경보를 낸",
@@ -258,6 +261,7 @@ _QUESTION_TOPICS = (
     (("롤간격",), "롤 간격", VARIABLE_GUIDE["gap"][0]),
     (("롤속도",), "롤 속도", VARIABLE_GUIDE["roll_speed"][0]),
     (("항복강도",), "항복강도", PROCESS_TERMS["항복강도"]),
+    (("이상점수", "ai점수", "예측점수", "판정기준", "임계값"), "AI 이상 점수", COMPARISON_TERMS["AI 이상 점수"]),
     (("정상참고값", "제품군", "정상기준"), "제품군 정상 참고값", COMPARISON_TERMS["제품군 정상 참고값"]),
     (("편차",), "참고값 대비 편차", COMPARISON_TERMS["참고값 대비 편차"]),
     (("오탐", "미탐", "정탐", "정상일치"), "정탐·오탐·미탐·정상 일치", COMPARISON_TERMS["정탐·오탐·미탐·정상 일치"]),
@@ -345,14 +349,42 @@ def _answer_process_question(question, history, api_key):
     return {"question": question, "answer": answer, "source": source}
 
 
+# 펼치면 자주 묻는 질문을 먼저 고를 수 있게 보여 주고, 그 밑에 직접 묻는 칸을 둡니다.
+# 거절 안내용 질문(평가 정답, 실제 설비 값)은 목록에 넣지 않습니다.
+FAQ_LIST_CATEGORIES = ("공정 기초", "변수", "데이터 읽기", "AI 판정")
+
+
+def _ask_faq(item):
+    history = st.session_state.setdefault("process_questions", [])
+    history.append({"question": item.question, "answer": item.answer, "source": "faq"})
+    del history[:-5]
+
+
+def _show_faq_list():
+    items = [item for item in load_faq() if item.category in FAQ_LIST_CATEGORIES]
+    if not items:
+        return
+    st.markdown("**자주 묻는 질문**")
+    category = st.pills("질문 분류", FAQ_LIST_CATEGORIES, default=FAQ_LIST_CATEGORIES[0],
+                        label_visibility="collapsed", key="faq_category") or FAQ_LIST_CATEGORIES[0]
+    with st.container(height=200, key="faq_list"):
+        for index, item in enumerate(items):
+            if item.category == category:
+                st.button(item.question, key=f"faq_{index}", type="tertiary", on_click=_ask_faq, args=(item,))
+
+
 def show_question_helper():
     with st.expander("공정 질문 도우미"):
         api_key = getenv("ROLL_WATCH_OPENAI_API_KEY", "").strip()
-        if api_key:
-            st.caption("AI 답변 모드 · 자주 묻는 질문은 학습 자료로 바로 답하고, 그 밖의 질문과 최근 대화는 OpenAI API로 전송됩니다.")
-        else:
-            st.caption("자주 묻는 질문과 학습 자료에서 답을 찾아 드려요.")
         history = st.session_state.setdefault("process_questions", [])
+        _show_faq_list()
+        st.divider()
+        if api_key:
+            st.markdown("**AI 도우미에게 물어보기**")
+            st.caption("목록에 없는 질문은 AI가 학습 자료를 바탕으로 답해요. 질문과 최근 대화는 OpenAI API로 전송돼요.")
+        else:
+            st.markdown("**직접 물어보기**")
+            st.caption("목록에 없는 질문은 학습 자료에서 가장 가까운 설명을 찾아 드려요.")
         with st.form("process_question", clear_on_submit=True):
             question = st.text_input("냉간압연이나 공정 용어에 대해 물어보세요", placeholder="예: 장력과 압연력은 어떻게 다른가요?", max_chars=200)
             ask = st.form_submit_button("질문하기")

@@ -5,7 +5,7 @@ import streamlit as st
 
 from coil_views import graph, show_coil, stand_table
 from course import MENU_ASSESSMENT, MENU_TRAINING
-from data_utils import AI_NOTE, CLASS_NAMES, VARIABLES, focus_observation, label_names
+from data_utils import AI_NOTE, AI_SCORE_HELP, CLASS_NAMES, VARIABLES, focus_observation, label_names
 from app_logging import get_logger
 from glossary import VARIABLE_GUIDE
 from learner_text import material_body, material_title, plain
@@ -57,7 +57,7 @@ def show_analysis(course):
             precision = 3 if case.get("eval_scheme") == "B" else 4
             # 원본 판정 기준값은 화면에 한 번만 보이도록 도움말로 옮깁니다.
             st.metric("AI 이상 점수", f"{case['p']:.3f}",
-                      help=f"저장된 예측의 판정 기준값은 {threshold:.6f}입니다.")
+                      help=f"{AI_SCORE_HELP} 이 사례의 판정 기준값은 {threshold:.6f}이에요.")
             st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 기준값 {threshold:.{precision}f}")
         with label:
             st.metric("분류 결과 비교", CLASS_NAMES[case["kind"]])

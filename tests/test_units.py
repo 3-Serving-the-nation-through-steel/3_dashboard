@@ -140,3 +140,12 @@ def test_local_records_switch_overrides_external_db(monkeypatch, tmp_path):
     assert records_db.local_records_forced()
     monkeypatch.delenv("ROLL_WATCH_LOCAL_RECORDS")
     assert not records_db.local_records_forced()
+
+
+def test_ai_score_is_explained_in_glossary_and_helper():
+    from glossary import COMPARISON_TERMS
+    from study_tools import _answer_terms
+
+    assert "확률은 아닙니다" in COMPARISON_TERMS["AI 이상 점수"]
+    titles = [title for title, _ in _answer_terms("AI 점수가 뭐야?")]
+    assert titles[0] == "AI 이상 점수"
