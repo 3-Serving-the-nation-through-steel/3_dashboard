@@ -1,0 +1,14 @@
+<script>
+/* 화면 낭독기 보완 (UAT 광우님): Streamlit 라디오 입력의 값은 0, 1, 2…라서 접근성 이름이 숫자로 읽힙니다.
+   보기 문장을 각 입력의 aria-label로 옮겨, 화면 낭독기가 보기 문장을 읽게 합니다. */
+(() => {
+    if (window.rollWatchRadioNames) return;
+    window.rollWatchRadioNames = true;
+    const fix = () => document.querySelectorAll('[data-testid="stRadio"] input[type="radio"]').forEach(input => {
+        const text = (input.closest('label')?.innerText || '').trim();
+        if (text && input.getAttribute('aria-label') !== text) input.setAttribute('aria-label', text);
+    });
+    fix();
+    new MutationObserver(fix).observe(document.body, { childList: true, subtree: true, characterData: true });
+})();
+</script>

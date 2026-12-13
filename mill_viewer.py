@@ -136,7 +136,7 @@ def _measurement(variable, value, unit):
 
 def _mill_stops(case, focus_variable):
     name, unit = VARIABLES[focus_variable]
-    unit = "" if unit == "단위 미기재" else unit
+    unit = unit or ""
     entry = case["entry"]
     exit_ = case["exit"]
     stops = [{
@@ -202,7 +202,7 @@ def show_factory_mill_viewer(case, route, inputs):
         if st.session_state.get(PREVIEW_KEY, {}).get("view") == "mill":
             st.session_state.overview_zoomed = True
 
-    st.subheader("포스코 포항제철소 3D 전경")
+    st.subheader("제철소 3D 모형 (교육용)")
     st.caption("형산강과 영일만 수변을 참고한 교육용 모형입니다. 공정 버튼을 누르거나 제선부터 후처리까지 순서대로 재생해 보세요. "
                "[지형 참고](https://eol.jsc.nasa.gov/collections/earthfromspace/photoinfo.pl?PHOTO=ISS020-E-9011)")
     stops = _mill_stops(case, "reduction")

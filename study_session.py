@@ -17,7 +17,7 @@ PROGRESS_KEYS = {
     "normal_case", "analysis_product", "analysis_id", "analysis_evidence", "analysis_review_steps",
     "training_id", "judgment_case", "practice_judgments", "practice_report_drafts",
     "reports", "learning_attempts", "db_course_complete",
-    "journey_case_id", "journey_step", "journey_quiz_draft", "course_quiz_drafts",
+    "journey_case_id", "journey_step", "journey_quiz_draft", "course_quiz_drafts", "checkpoint_picks",
 }
 PROGRESS_PREFIXES = ("stage_", "var_", "journey_inspected_stand_", "journey_c_stand_")
 
@@ -98,7 +98,7 @@ def _open_code(store, raw_code, *, view_records=False):
         _open(store.for_session(code.lower()), view_records=view_records)
         return
     if not (ACCESS_CODE_PATTERN.fullmatch(code) or LEGACY_ACCESS_CODE_PATTERN.fullmatch(code)):
-        st.warning("발급받은 학습 코드 전체를 입력해 주세요. 새 코드는 A123456 형식이에요.")
+        st.warning("발급받은 학습 코드 전체를 입력해 주세요. 코드는 영문 1자와 숫자 6자리예요 (예: L934893).")
         return
     try:
         records = store.for_access_code(code)
@@ -128,7 +128,7 @@ def _show_learner_entry(store):
     with existing.container(key="study_entry_existing"):
         st.subheader("기존 학습자")
         with st.form("study_code_entry", border=False):
-            code = st.text_input("학습 코드", type="password", max_chars=80, placeholder="A123456")
+            code = st.text_input("학습 코드", type="password", max_chars=80, placeholder="영문 1자 + 숫자 6자리 (예: L934893)")
             resume_clicked = st.form_submit_button("이어서 학습", type="primary", width="stretch")
             records_clicked = st.form_submit_button("내 학습 기록", width="stretch")
         if resume_clicked or records_clicked:

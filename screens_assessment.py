@@ -1,8 +1,9 @@
 """평가 화면: 학습 평가(사후 문항 → 사례 문항 → 종합 평가), 학습 결과."""
 import streamlit as st
 
+from learner_text import plain
 from course import MENU_RESULTS, MENU_TRAINING
-from course_quiz import complete as course_quiz_complete, show_completion, show_course_quiz
+from course_quiz import show_completion, show_course_quiz
 from data_utils import normal_progress
 from learning import show_assessment, show_assessment_results
 from records_db import RecordsError, report_submission_id
@@ -35,7 +36,7 @@ def show_db_quiz(course, kind):
                 for item in items:
                     st.write(f"**{item['question']}**")
                     st.write(f"정답 · {item['options'][item['answer_index']]}")
-                    st.caption(item["explanation"])
+                    st.caption(plain(item["explanation"]))
             return True
         if kind == "사전":
             st.caption("학습을 시작하기 전에 답해 보세요. 사전 응답은 평가 점수에 포함되지 않습니다.")
@@ -68,20 +69,7 @@ def show_db_quiz(course, kind):
 def show_assessment_flow(course):
     """사후 문항 → 사례 문항 → 종합 평가를 한 흐름으로 보여 줍니다."""
     st.title("학습 평가")
-    case_items = [item for item in course.data["approved_quiz"] if item["quiz_kind"] == "사례"]
-    try:
-        saved_answers = course.local_study.quiz_answers() if case_items else {}
-    except RecordsError:
-        logger.exception("학습 평가 화면의 사례 문항 답안 조회 실패")
-        saved_answers = {}
-        st.warning("기록 DB에서 사례 문항 답안을 읽지 못했습니다.")
-    attempts = st.session_state.get("learning_attempts", {})
-    steps = {}
-    if course.post_items:
-        steps["사후 문항"] = course_quiz_complete(course.post_items, course.course_responses)
-    if case_items:
-        steps["사례 문항"] = all(item["quiz_id"] in saved_answers for item in case_items)
-    steps["종합 평가 (A·B형)"] = any("report" in attempt for attempt in attempts.values())
+    steps = course.assessment_steps()
     names = list(steps)
 
     # 처음 열면 아직 끝나지 않은 첫 단계를 보여 줍니다.
@@ -120,7 +108,7 @@ def show_assessment_flow(course):
 
 def show_assessment_page(course):
     refresh_assessments(course.records)
-    if course.local_study and course.data["approved_quiz"]:
+    if course.assessment_flow:
         show_assessment_flow(course)
     else:
         show_assessment(course.cases, course.change_page, save_assessment=course.records.save_assessment)
@@ -130,7 +118,7 @@ def show_assessment_page(course):
 def show_results(course):
     records, local_study, data = course.records, course.local_study, course.data
     st.title("학습 결과")
-    show_completion(course.post_items, course.course_responses)
+    show_completion(course.post_items, course.course_responses, course.assessment_steps())
     refresh_assessments(records)
     if st.session_state.study_view_records:
         st.caption(f"이어서 학습할 화면 · {st.session_state.learn_page}")

@@ -1,4 +1,5 @@
 """사례 화면: 이상 사례 분석, 대응 훈련."""
+from learner_text import material_body, material_title, plain
 from uuid import uuid4
 
 import streamlit as st
@@ -50,8 +51,7 @@ def show_analysis(course):
             # 원본 임계값은 화면에 한 번만 보이도록 도움말로 옮깁니다.
             st.metric("AI 이상 점수", f"{case['p']:.3f}",
                       help=f"저장된 예측의 판정 임계값은 {threshold:.6f}입니다.")
-            scheme = f" · 평가 {case['eval_scheme']}" if course.sqlite_mode else ""
-            st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 임계값 {threshold:.{precision}f}{scheme}")
+            st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 임계값 {threshold:.{precision}f}")
         with label:
             st.metric("분류 결과 비교", CLASS_NAMES[case["kind"]])
             st.write(f"합성 데이터 원본 라벨 · {label_names(case['labels'])}")
@@ -113,11 +113,11 @@ def show_db_materials(course):
         return
     st.subheader("검토된 교육 자료")
     for item in materials:
-        with st.expander(f"{item['content_id']} · {item['title']}"):
+        with st.expander(material_title(item)):
             st.caption(f"v{item['version']} · 팀 내부 교육 검토 통과 · 현장 승인 {item['site_approval']}")
-            st.markdown(item["body_md"])
+            st.markdown(material_body(item["body_md"]))
             if item["source_ref"]:
-                st.caption(f"자료에 기록된 출처 · {item['source_ref']}")
+                st.caption(f"자료에 기록된 출처 · {plain(item['source_ref'])}")
 
 
 def show_training(course):
