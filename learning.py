@@ -6,7 +6,7 @@ import math
 import pandas as pd
 import streamlit as st
 
-from data_utils import AI_NOTE, CLASS_NAMES, MODULE_NAMES, VARIABLES, display_value, josa, label_names
+from data_utils import AI_NOTE, AI_SCORE_HELP, CLASS_NAMES, MODULE_NAMES, VARIABLES, display_value, josa, label_names
 from records_db import RecordsError
 from study_session import remembered_selectbox
 from app_logging import get_logger
@@ -316,7 +316,8 @@ def _case_table(case, stand, variables):
 
 def _show_ai(case, *, include_outcome=False):
     prediction, label = st.columns(2)
-    prediction.markdown(f"**AI 예측**\n\n{'이상' if case['pred'] else '정상'} ({case['p']:.3f})")
+    prediction.markdown(f"**AI 예측**\n\n{'이상' if case['pred'] else '정상'} (AI 이상 점수 {case['p']:.3f})",
+                        help=AI_SCORE_HELP)
     label.markdown(f"**원본 정답**\n\n{label_names(case['labels']) if case['labels'] else '정상'}")
     st.caption(AI_NOTE)
     if include_outcome:
