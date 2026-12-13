@@ -11,7 +11,7 @@ import streamlit as st
 
 from data_utils import VARIABLES
 from glossary import COMPARISON_TERMS, PROCESS_STAGES, PROCESS_TERMS, VARIABLE_GUIDE, VARIABLE_GUIDE_EMPHASIS
-from process_faq import match_faq
+from process_faq import load_faq, match_faq
 from process_lab import ROUTE
 
 
@@ -349,14 +349,42 @@ def _answer_process_question(question, history, api_key):
     return {"question": question, "answer": answer, "source": source}
 
 
+# 펼치면 자주 묻는 질문을 먼저 고를 수 있게 보여 주고, 그 밑에 직접 묻는 칸을 둡니다.
+# 거절 안내용 질문(평가 정답, 실제 설비 값)은 목록에 넣지 않습니다.
+FAQ_LIST_CATEGORIES = ("공정 기초", "변수", "데이터 읽기", "AI 판정")
+
+
+def _ask_faq(item):
+    history = st.session_state.setdefault("process_questions", [])
+    history.append({"question": item.question, "answer": item.answer, "source": "faq"})
+    del history[:-5]
+
+
+def _show_faq_list():
+    items = [item for item in load_faq() if item.category in FAQ_LIST_CATEGORIES]
+    if not items:
+        return
+    st.markdown("**자주 묻는 질문**")
+    category = st.pills("질문 분류", FAQ_LIST_CATEGORIES, default=FAQ_LIST_CATEGORIES[0],
+                        label_visibility="collapsed", key="faq_category") or FAQ_LIST_CATEGORIES[0]
+    with st.container(height=200, key="faq_list"):
+        for index, item in enumerate(items):
+            if item.category == category:
+                st.button(item.question, key=f"faq_{index}", type="tertiary", on_click=_ask_faq, args=(item,))
+
+
 def show_question_helper():
     with st.expander("공정 질문 도우미"):
         api_key = getenv("ROLL_WATCH_OPENAI_API_KEY", "").strip()
-        if api_key:
-            st.caption("AI 답변 모드 · 자주 묻는 질문은 학습 자료로 바로 답하고, 그 밖의 질문과 최근 대화는 OpenAI API로 전송됩니다.")
-        else:
-            st.caption("자주 묻는 질문과 학습 자료에서 답을 찾아 드려요.")
         history = st.session_state.setdefault("process_questions", [])
+        _show_faq_list()
+        st.divider()
+        if api_key:
+            st.markdown("**AI 도우미에게 물어보기**")
+            st.caption("목록에 없는 질문은 AI가 학습 자료를 바탕으로 답해요. 질문과 최근 대화는 OpenAI API로 전송돼요.")
+        else:
+            st.markdown("**직접 물어보기**")
+            st.caption("목록에 없는 질문은 학습 자료에서 가장 가까운 설명을 찾아 드려요.")
         with st.form("process_question", clear_on_submit=True):
             question = st.text_input("냉간압연이나 공정 용어에 대해 물어보세요", placeholder="예: 장력과 압연력은 어떻게 다른가요?", max_chars=200)
             ask = st.form_submit_button("질문하기")

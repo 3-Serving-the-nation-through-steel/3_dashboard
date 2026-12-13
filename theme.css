@@ -931,3 +931,9 @@
 [class*="st-key-course_question_"] {
     max-width: 48rem;
 }
+
+/* 공정 질문 도우미의 자주 묻는 질문 목록: 질문을 왼쪽 정렬해 목록처럼 촘촘하게 보여 줍니다. */
+.st-key-faq_list button { width: 100%; justify-content: flex-start; text-align: left; min-height: 0; padding: .3rem .1rem; }
+.st-key-faq_list button > div { justify-content: flex-start; }
+.st-key-faq_list button p { font-size: .86rem; line-height: 1.35; }
+.st-key-faq_list [data-testid="stVerticalBlock"] { gap: .1rem; }

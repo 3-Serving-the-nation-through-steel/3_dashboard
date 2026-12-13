@@ -196,3 +196,16 @@ def test_analysis_question_comes_before_3d_and_shows_answer_label(make_app):
     texts = [block.value for block in app.markdown]
     assert any(text.startswith("원본 정답 · ") for text in texts)
     assert not any("원본 라벨" in text for text in texts)
+
+
+def test_question_helper_lists_faq_above_question_box(make_app, monkeypatch):
+    """공정 질문 도우미: 자주 묻는 질문 목록을 누르면 그 답이 대화에 바로 나옵니다."""
+    monkeypatch.delenv("ROLL_WATCH_OPENAI_API_KEY", raising=False)
+    app = make_app()
+    start_new_learner(app)
+    faq = next(b for b in app.button if b.label == "냉간압연이 뭐예요?")
+    faq.click()
+    app.run()
+    assert not app.exception
+    assert any("다섯 스탠드" in m.value for m in app.markdown)
+    assert any(t.label == "냉간압연이나 공정 용어에 대해 물어보세요" for t in app.text_input)
