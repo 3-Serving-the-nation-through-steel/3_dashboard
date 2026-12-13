@@ -442,7 +442,7 @@ def _compare(case, local, path, focus):
     if locked:
         with st.container(border=True):
             st.markdown("#### 내 판단을 먼저 남겨 보세요")
-            st.caption("예비 판단을 저장하면 AI 예측과 원본 라벨을 함께 볼 수 있어요.")
+            st.caption("예비 판단을 저장하면 AI 예측과 원본 정답을 함께 볼 수 있어요.")
             judgment = st.radio("예비 판단", ("정상", "이상 의심"), index=None, horizontal=True,
                                 key=f"journey_judgment_choice_{case_id}")
             fault = st.selectbox("의심 유형", ["아직 모르겠음", *FAULTS]) if judgment == "이상 의심" else None
@@ -457,14 +457,14 @@ def _compare(case, local, path, focus):
     prediction = "이상 예측" if case["pred"] else "정상 예측"
     truth = label_names([label.removeprefix("Anomaly_") for label in case["labels"]])
     with st.container(border=True, key="journey_ai"):
-        st.markdown("#### AI 예측과 원본 라벨")
-        st.markdown(f"**{prediction}** · 원본 라벨 **{truth}**")
+        st.markdown("#### AI 예측과 원본 정답")
+        st.markdown(f"**{prediction}** · 원본 정답 **{truth}**")
         st.write(f"분류 결과 {CLASS_NAMES[case['kind']]} · AI 이상 점수 {case['p']:.{score_digits}f}")
         st.caption(f"AI 예측 모델 · 판정 기준 {threshold:.{threshold_digits}f}",
                    help=f"저장된 예측의 판정 기준값은 {threshold:.6f}입니다.")
         st.caption(AI_NOTE)
     if case["kind"] in ("FP", "FN"):
-        st.warning("AI 예측과 원본 라벨이 달랐습니다. 관측 수치와 정상 범위를 함께 검토해 보세요.")
+        st.warning("AI 예측과 원본 정답이 달랐습니다. 관측 수치와 정상 범위를 함께 검토해 보세요.")
     _buttons(2, "교육 자료 확인하기 →")
     _show_comparison_details(case, stand, variable, path)
 

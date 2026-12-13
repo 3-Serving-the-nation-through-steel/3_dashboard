@@ -178,3 +178,21 @@ def test_locked_next_button_explains_how_to_open(make_app):
     next_button = next(b for b in app.button if b.label.startswith("다음 · "))
     assert next_button.disabled
     assert any(c.value.startswith("🔒 ") for c in app.caption)
+
+
+def test_analysis_question_comes_before_3d_and_shows_answer_label(make_app):
+    """UAT 4차 디자인 검토: 비교 문제가 3D보다 먼저 나오고, 비교를 저장한 뒤 '원본 정답'이 뜻 풀이와 함께 보입니다."""
+    from course import MENU_ANALYSIS
+    app = start_new_learner(make_app())
+    unlock_all(app)
+    app.session_state["learn_page"] = MENU_ANALYSIS
+    app.run()
+    assert not errors(app)
+    assert not app.toggle(key="analysis_show_3d").value
+    case_id = app.session_state["analysis_id"]
+    app.session_state["analysis_evidence"] = {case_id: (1, "force", "메모", "확인")}
+    app.run()
+    assert not errors(app)
+    texts = [block.value for block in app.markdown]
+    assert any(text.startswith("원본 정답 · ") for text in texts)
+    assert not any("원본 라벨" in text for text in texts)

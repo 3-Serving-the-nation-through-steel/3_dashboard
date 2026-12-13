@@ -161,11 +161,13 @@ def show_results(course):
             if done < total:
                 st.caption("대응 훈련이나 A~E 코일 학습에서 예비 판단을 저장하면 채워져요.")
     with columns[2]:
-        st.metric("인계 보고 작성", f"{len(reports)}건")
+        st.metric("인계 보고 작성", f"{len(reports)}건",
+                  help="대응 훈련에서 본 사실과 추가로 확인할 점을 선임에게 넘기듯 정리해 제출한 글이에요.")
         if not reports:
             st.caption("대응 훈련에서 인계 보고를 제출하면 채워져요.")
     with columns[3]:
-        st.metric("담당자 검토 완료", "—" if reviews is None else f"{len(reviewed)}건")
+        st.metric("담당자 검토 완료", "—" if reviews is None else f"{len(reviewed)}건",
+                  help="교육 담당자가 내 인계 보고를 읽고 피드백을 남긴 수예요.")
         if reports and not reviewed and reviews is not None:
             st.caption("교육 담당자가 검토하면 피드백이 아래에 보여요.")
     for case_id, report in reports.items():

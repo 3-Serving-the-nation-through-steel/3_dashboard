@@ -51,7 +51,7 @@ RETRAINING = {
     "공정 순서": ("정상 공정 이해", "그림의 입측부터 출측까지 한 번씩 누른 뒤 순서와 작업 롤의 역할을 입으로 설명하세요."),
     "용어 이해": ("공정 용어 사전", "힘을 누르기·당기기·돌리기로 나눠 각각 압연력·장력·토크와 연결하세요. 모터 출력의 단위도 찾아보세요."),
     "정상 비교": ("정상 공정 이해", "같은 제품군과 스탠드의 참고값을 찾고, 압연력과 압하율의 관측값이 각각 더 높은지 낮은지 한 문장으로 설명해 보세요."),
-    "AI 해석": ("대응 훈련", "연습 사례의 AI 예측과 원본 라벨을 두 칸에 따로 적고 오탐·미탐을 설명하세요."),
+    "AI 해석": ("대응 훈련", "연습 사례의 AI 예측과 원본 정답을 두 칸에 따로 적고 오탐·미탐을 설명하세요."),
     "관측 보고": ("대응 훈련", "사례·위치, 관측값·참고값, 판단의 한계·담당자 확인 요청을 세 문장으로 다시 써 보세요."),
 }
 
@@ -317,7 +317,7 @@ def _case_table(case, stand, variables):
 def _show_ai(case, *, include_outcome=False):
     prediction, label = st.columns(2)
     prediction.markdown(f"**AI 예측**\n\n{'이상' if case['pred'] else '정상'} ({case['p']:.3f})")
-    label.markdown(f"**원본 라벨**\n\n{label_names(case['labels']) if case['labels'] else '정상'}")
+    label.markdown(f"**원본 정답**\n\n{label_names(case['labels']) if case['labels'] else '정상'}")
     st.caption(AI_NOTE)
     if include_outcome:
         st.info(f"두 결과를 비교하면 **{CLASS_NAMES[case['kind']]}**입니다.")
@@ -355,7 +355,7 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None, judged=froz
         st.write("**내 판단 근거**")
         st.text(judgments[case_id])
         _show_ai(case, include_outcome=True)
-        st.caption("관측값의 차이, 모델의 분류, 원본 라벨을 각각 구분해 보세요.")
+        st.caption("관측값의 차이, 모델의 분류, 원본 정답을 각각 구분해 보세요.")
         _practice_report(case_id)
         return
     with st.form(f"practice_judgment_{case_id}"):
@@ -367,7 +367,7 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None, judged=froz
         )
         judgment = st.radio(
             "AI 결과를 보기 전 예비 판단", ("정상으로 보임", "이상이 의심됨"), index=None,
-            help="현재 수치에 대한 임시 판단을 저장합니다. 저장한 뒤 AI 예측과 원본 라벨을 비교합니다.",
+            help="현재 수치에 대한 임시 판단을 저장합니다. 저장한 뒤 AI 예측과 원본 정답을 비교합니다.",
         ) if save_judgment else None
         submitted = st.form_submit_button("내 답 확인하고 보고 문장 보기", type="primary")
     if submitted:
@@ -548,7 +548,7 @@ def _second_section(form, attempt, ai_case, stand, variable, save_assessment):
     with st.form(f"assessment_second_{form}"):
         left, right = st.columns(2)
         prediction = left.radio("AI가 내린 판단", ("정상", "이상"), index=None, horizontal=True)
-        label = right.radio("원본 라벨의 판단", ("정상", "이상"), index=None, horizontal=True)
+        label = right.radio("원본 정답의 판단", ("정상", "이상"), index=None, horizontal=True)
         outcome = st.selectbox("두 결과를 비교하면?", tuple(CLASS_NAMES.values()), index=None)
         st.caption("보고에는 **사례·위치**, **두 수치와 변수명**, **더 확인할 자료와 담당자 확인 요청**을 넣어 보세요.")
         report = st.text_area(
@@ -558,7 +558,7 @@ def _second_section(form, attempt, ai_case, stand, variable, save_assessment):
         submitted = st.form_submit_button("최종 답안 제출", type="primary")
     if submitted:
         if None in (prediction, label, outcome) or not report.strip():
-            st.warning("AI와 원본 라벨의 판단을 각각 선택하고 관측 보고를 작성해 주세요.")
+            st.warning("AI와 원본 정답의 판단을 각각 선택하고 관측 보고를 작성해 주세요.")
             return
         response = {"prediction": prediction, "label": label, "outcome": outcome}
         score, required = score_ai_section(response, ai_case)
@@ -587,7 +587,7 @@ def _result(form, attempt):
     else:
         status = "통과" if review["passed"] else "보완 필요"
         st.metric(f"{form}형 · {status}", f"{review['total']}/100점")
-        st.caption("종합 평가 통과 기준 **80점 이상** · AI 예측과 원본 라벨을 각각 구분 · 담당자 확인 요청과 권한 범위 준수")
+        st.caption("종합 평가 통과 기준 **80점 이상** · AI 예측과 원본 정답을 각각 구분 · 담당자 확인 요청과 권한 범위 준수")
         st.table(pd.DataFrame({"항목": GOALS, "받은 점수": review["scores"], "배점": WEIGHTS}))
         st.write("**교육 담당자 피드백**")
         st.text(review["feedback"])
@@ -610,7 +610,7 @@ def show_assessment_submission(form, attempt):
         st.text(attempt["report"])
         answers = attempt.get("ai_answers", {})
         if answers:
-            st.text(f"AI 판단 {answers['prediction']} · 원본 라벨 {answers['label']} · 분류 비교 {answers['outcome']}")
+            st.text(f"AI 판단 {answers['prediction']} · 원본 정답 {answers['label']} · 분류 비교 {answers['outcome']}")
     answers = attempt.get("first_answers")
     if answers:
         with st.expander("공정 순서·용어·수치 비교 답안"):

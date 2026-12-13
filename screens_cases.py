@@ -37,8 +37,10 @@ def show_analysis(course):
                                                format_func=lambda cid: f"코일 {options.index(cid) + 1} · {cid}")]
     course.record_visit(case["id"], "A", "B")
     focus_stand, focus_var, deviation = focus_observation(case, data["normal_p95"])
-    show_mill_viewer(case, focus_stand, focus_var)
+    # UAT 4차 디자인 검토: 3D 그림을 지나야 비교 문제가 나와서, 문제를 먼저 두고 3D는 켜야 보이게 합니다.
     show_analysis_question(case, focus_stand, focus_var, show_coil=show_coil)
+    if st.toggle("3D 그림에서 이 위치 보기", key="analysis_show_3d"):
+        show_mill_viewer(case, focus_stand, focus_var)
     evidence = st.session_state.analysis_evidence.get(case["id"])
     if evidence is not None:
         course.record_visit(case["id"], "C")
@@ -48,7 +50,7 @@ def show_analysis(course):
         st.text(memo)
         st.markdown("**추가 확인 항목**")
         st.text(follow_up)
-        st.subheader("AI 분류와 원본 라벨 비교")
+        st.subheader("AI 분류와 원본 정답 비교")
         prediction, label = st.columns(2)
         with prediction:
             threshold = case.get("threshold", data["threshold"])
@@ -59,7 +61,8 @@ def show_analysis(course):
             st.caption(f"{'이상 경보' if case['pred'] else '정상 분류'} · 판정 기준값 {threshold:.{precision}f}")
         with label:
             st.metric("분류 결과 비교", CLASS_NAMES[case["kind"]])
-            st.write(f"합성 데이터 원본 라벨 · {label_names(case['labels'])}")
+            st.markdown(f"원본 정답 · {label_names(case['labels'])}",
+                     help="합성 데이터를 만들 때 기록해 둔 실제 이상 여부예요. AI 예측이 맞았는지 볼 때 기준이 돼요.")
         st.info(f"이 사례에서 먼저 살펴본 S{focus_stand} {VARIABLES[focus_var][0]}의 참고값 대비 편차는 "
                 f"{deviation:+.1f}%입니다. 원인을 판단하려면 관련 변수와 정상 비교 자료를 함께 확인합니다.")
         st.caption("AI 점수는 **사전에 계산한 값**입니다. " + AI_NOTE)
