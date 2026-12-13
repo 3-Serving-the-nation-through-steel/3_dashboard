@@ -153,6 +153,8 @@ def _show_learner_entry(store):
             return
         with st.form("study_registration", border=False):
             nickname = st.text_input("닉네임", max_chars=30).strip()
+            # 학습 기록에 개인 정보가 남지 않도록 닉네임만 받습니다.
+            st.caption("실명 · 사번 쓰지 마세요.")
             submitted = st.form_submit_button("학습 코드 발급", type="primary", width="stretch")
         if submitted:
             if not nickname:
