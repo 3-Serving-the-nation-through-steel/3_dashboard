@@ -63,7 +63,8 @@ def show_completion(post_items, responses, steps=None):
     result = completion(post_items, responses)
     needed = pass_needed(len(post_items))
     rule = (f"수료 기준 · 학습 평가 {len(steps) if steps else 3}단계를 모두 마치고, "
-            f"사후 문항 {len(post_items)}개 중 {needed}개({PASS_RATIO:.0%}) 이상 정답")
+            f"사후 문항 {len(post_items)}개 중 {needed}개({PASS_RATIO:.0%}) 이상 정답 "
+            "(교육용 기준이며 회사 내규에 따라 조정)")
     done = sum(steps.values()) if steps else 0
     with st.container(border=True, key="completion_result"):
         if responses is None:

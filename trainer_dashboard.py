@@ -216,7 +216,9 @@ def _effect(roster, quiz_items, results):
         columns[2].metric("사후 평균", "—")
     passed = sum(row["수료"] == "수료" for row in finished)
     columns[3].metric("수료율", _rate(passed, len(finished)),
-                      help=f"평가 3단계를 모두 마친 학습자 중 사후 {len(post)}개 중 {pass_needed(len(post))}개 이상 맞힌 비율입니다.")
+                      f"{passed}/{len(finished)}명 수료" if finished else None, delta_color="off", delta_arrow="off",
+                      help=f"평가 3단계를 모두 마친 학습자만 분모로 셉니다. 그중 사후 {len(post)}개 중 "
+                           f"{pass_needed(len(post))}개 이상 맞힌 비율이에요. 사전·사후 평균과 대상 인원이 다를 수 있어요.")
     st.caption(f"수료 기준 · 학습 평가 3단계(사후, 사례, 종합 평가) 완료 + 사후 문항 {len(post)}개 중 "
                f"{pass_needed(len(post))}개 이상 정답 · "
                "같은 담당 범위 학습자만 집계합니다.")

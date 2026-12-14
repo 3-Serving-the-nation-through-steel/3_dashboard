@@ -33,11 +33,35 @@ def _approved_quiz(db, journey_case_ids):
     return items
 
 
-def course_quiz_items(path):
-    """교육 담당자 화면의 효과 집계에 쓰는 사전·사후 문항. 코일 사례 전체를 읽지 않고 문항만 가져옵니다."""
+def _candidates(db):
+    return {
+        row["case_id"]: row for row in db.execute(
+            """SELECT e.case_id, e.module_id, e.hide_ai_first, e.status, m.key_variable, selected_run.eval_scheme
+               FROM edu_case e JOIN edu_module m USING (module_id)
+               JOIN model_run selected_run ON selected_run.run_id = e.run_id
+               JOIN v_case_result r ON r.case_id = e.case_id
+                 AND r.eval_scheme = selected_run.eval_scheme AND r.pred_label IS NOT NULL
+               WHERE e.status IN ('후보', '확정')
+               ORDER BY e.module_id, e.sort_order""",
+        )
+    }
+
+
+def _journey_case_ids(candidates, preview_candidates):
+    statuses = {"확정", "후보"} if preview_candidates else {"확정"}
+    return tuple(case_id for case_id, candidate in candidates.items() if candidate["status"] in statuses)
+
+
+def course_quiz_items(path, *, preview_candidates=False):
+    """교육 담당자 화면의 효과 집계에 쓰는 사전·사후·사례 문항. 코일 사례 전체를 읽지 않고 문항만 가져옵니다.
+
+    사례 문항은 학습자 화면과 같은 코일 목록으로 고릅니다. 예전에는 빈 목록을 넘겨 사례 문항이 모두 빠졌고,
+    그래서 사례 문항을 풀지 않은 학습자도 담당자 화면에서 수료로 셌습니다 (12/14 피드백).
+    """
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
-        return [item for item in _approved_quiz(db, set()) if item["quiz_kind"] in ("사전", "사후", "사례")]
+        journey = set(_journey_case_ids(_candidates(db), preview_candidates))
+        return [item for item in _approved_quiz(db, journey) if item["quiz_kind"] in ("사전", "사후", "사례")]
 
 
 def _observations(db, case_id):
@@ -131,17 +155,7 @@ def load_service_cases(path, assessment_ids, *, preview_candidates=False):
         ).fetchone()
         if run is None:
             raise ValueError("service.db에 활성 평가 A 모델이 없습니다.")
-        candidates = {
-            row["case_id"]: row for row in db.execute(
-                """SELECT e.case_id, e.module_id, e.hide_ai_first, e.status, m.key_variable, selected_run.eval_scheme
-                   FROM edu_case e JOIN edu_module m USING (module_id)
-                   JOIN model_run selected_run ON selected_run.run_id = e.run_id
-                   JOIN v_case_result r ON r.case_id = e.case_id
-                     AND r.eval_scheme = selected_run.eval_scheme AND r.pred_label IS NOT NULL
-                   WHERE e.status IN ('후보', '확정')
-                   ORDER BY e.module_id, e.sort_order""",
-            )
-        }
+        candidates = _candidates(db)
         product_groups = {
             row[0]: i for i, row in enumerate(db.execute(
                 """SELECT product_id FROM coil_case WHERE load_reason IN ('평가 A', '평가 B')
@@ -155,10 +169,7 @@ def load_service_cases(path, assessment_ids, *, preview_candidates=False):
             if center:
                 ranges[variable].append(max(abs(low - center), abs(high - center)) / abs(center) * 100)
 
-        journey_statuses = {"확정", "후보"} if preview_candidates else {"확정"}
-        journey_case_ids = tuple(
-            case_id for case_id, candidate in candidates.items() if candidate["status"] in journey_statuses
-        )
+        journey_case_ids = _journey_case_ids(candidates, preview_candidates)
         available = dict.fromkeys([*candidates, *sorted(assessment_ids)])
         cases = [_case(db, case_id, product_groups, candidates.get(case_id)) for case_id in available]
         for case in cases:

@@ -48,8 +48,8 @@ def service_cases(path, assessment_ids, file_version, preview_candidates):
 
 
 @st.cache_data
-def trainer_quiz_items(path, file_version):
-    return course_quiz_items(path)
+def trainer_quiz_items(path, file_version, preview_candidates):
+    return course_quiz_items(path, preview_candidates=preview_candidates)
 
 
 def secret_section(name):
@@ -162,7 +162,7 @@ accounts = trainer_accounts()
 trainer = active_trainer(accounts)
 if trainer:
     try:
-        quiz_items = trainer_quiz_items(service_path, service_path.stat().st_mtime_ns)
+        quiz_items = trainer_quiz_items(service_path, service_path.stat().st_mtime_ns, candidate_preview_enabled())
     except (OSError, ValueError, sqlite3.Error):
         logger.exception("교육 효과 집계용 문항을 읽지 못했습니다")
         quiz_items = ()
@@ -222,6 +222,7 @@ finally:
         save_progress(records)
 
 st.divider()
+st.caption("ROLL WATCH · 압파(압연의 파트너) 교육 플랫폼")
 st.caption(data_notice)
 st.caption(
     "출처: [철강 제조 흐름 (포스코 뉴스룸)](https://newsroom.posco.com/en/factories-produce-steel-smart-way/) · "

@@ -115,7 +115,7 @@ def _open_code(store, raw_code, *, view_records=False):
 def _show_start(store, accounts):
     with st.container(key="study_entry"):
         st.title("ROLL WATCH")
-        st.caption("냉간압연 공정 학습")
+        st.caption("압파(압연의 파트너) · 냉간압연 공정 학습")
         st.write("제철소 3D 모형과 공정 데이터로 냉간압연을 배우는 신입사원 교육이에요. "
                  "처음이라면 왼쪽에서 닉네임을 넣고 시작하세요.")
         learner_tab, trainer_tab = st.tabs(("학습자", "교육 담당자"))

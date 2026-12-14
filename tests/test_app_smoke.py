@@ -121,12 +121,18 @@ def test_trainer_sees_education_effect(make_app, tmp_path, monkeypatch):
     # 평가 3단계를 다 마치지 않았으므로 아직 수료율에 들어가지 않습니다.
     assert metrics["수료율"] == "—"
 
+    # 12/14 피드백: 담당자 화면이 사례 문항을 빼고 세서, 사례 문항을 안 풀어도 수료로 보였습니다.
     cases = [item for item in items if item["quiz_kind"] == "사례"]
-    learner.save_quiz(cases, [item["answer_index"] for item in cases])
+    assert cases
     learner.save_assessment("A", {"report": {"score": 1}})
     app.run()
     metrics = {metric.label: metric.value for metric in app.metric}
-    assert metrics["수료율"] == "100%"
+    assert metrics["수료율"] == "—"
+
+    learner.save_quiz(cases, [item["answer_index"] for item in cases])
+    app.run()
+    rate = next(metric for metric in app.metric if metric.label == "수료율")
+    assert rate.value == "100%" and rate.delta == "1/1명 수료"
 
 
 def test_post_quiz_alone_does_not_finish_assessment(make_app):
@@ -284,3 +290,10 @@ def test_trainer_review_shows_criteria_and_opens_next_report(make_app, tmp_path,
     assert any("남은 검토 대기" in message.value for message in app.success)
     assert any("검토 대기 1건" in caption.value for caption in app.caption)
     assert next(box for box in app.selectbox if box.label == "검토할 제출물").value != first
+
+
+def test_start_screen_shows_brand_name(make_app):
+    app = make_app()
+    app.run()
+    texts = " ".join(c.value for c in app.caption)
+    assert "압파(압연의 파트너)" in texts
