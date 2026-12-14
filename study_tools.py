@@ -453,10 +453,10 @@ def _ask_question(question, provider, api_key):
 
 
 # 사이드바는 좁아서 답이 작게 보였습니다. 질문하면 넓은 창을 열어 대화를 보여 주고, 창 안에서 이어서 물을 수 있게 합니다.
-@st.dialog("공정 질문 도우미", width="large")
+@st.dialog("공정 질문 도우미", width="medium")
 def _conversation_dialog(provider, api_key):
     history = st.session_state.setdefault("process_questions", [])
-    with st.container(height=460, key="helper_conversation"):
+    with st.container(height=380, key="helper_conversation"):
         _show_conversation(history)
     with st.form("process_question_more", clear_on_submit=True):
         question = st.text_input("이어서 물어보기", placeholder="예: 그럼 압연력은 어떻게 변해요?", max_chars=200)
