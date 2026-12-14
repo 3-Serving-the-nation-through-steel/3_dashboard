@@ -235,6 +235,7 @@ def test_trainer_overview_shows_stages_idle_learners_and_hides_tests(make_app, t
     store = open_study(path, seed_path=BASE / "local.db")
     store.issue_session("오래 쉰 학습자")
     store.issue_session("[시험] 점검")
+    store.issue_session("TEST_다빈_02")
     with sqlite3.connect(path) as db:
         db.execute("UPDATE learning_session SET started_at = '2020-01-01 09:00:00' WHERE alias = '오래 쉰 학습자'")
         db.execute("""UPDATE learning_activity SET last_activity_at = '2020-01-01 09:00:00' WHERE session_key =
@@ -251,11 +252,12 @@ def test_trainer_overview_shows_stages_idle_learners_and_hides_tests(make_app, t
     idle = next(table for table in tables if "쉰 날" in table.columns)
     assert "오래 쉰 학습자" in idle["닉네임"].tolist()
     assert "[시험] 점검" not in idle["닉네임"].tolist()
+    assert "TEST_다빈_02" not in idle["닉네임"].tolist()
 
-    # 시험 학습자를 다시 넣으면 '냉간압연 미리보기'가 한 명 늘어납니다.
+    # 시험 학습자([시험], TEST_)를 다시 넣으면 '냉간압연 미리보기'가 두 명 늘어납니다.
     app.sidebar.toggle(key="trainer_hide_tests").set_value(False).run()
     stages = next(frame.value for frame in app.dataframe if "단계" in frame.value.columns)
-    assert stages.loc[stages["단계"] == "냉간압연 미리보기", "인원"].item() == hidden_count + 1
+    assert stages.loc[stages["단계"] == "냉간압연 미리보기", "인원"].item() == hidden_count + 2
 
 
 def test_trainer_learner_list_shows_access_codes(make_app, tmp_path, monkeypatch):
