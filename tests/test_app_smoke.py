@@ -165,7 +165,7 @@ def test_training_lists_all_four_practice_cases(make_app):
 
 @pytest.mark.parametrize("menu", ALL_MENUS)
 def test_sidebar_guide_for_every_screen(make_app, menu, monkeypatch):
-    """UAT 4차 길라잡이: 모든 화면에서 사이드바에 '이 화면에서 할 일'이 보입니다."""
+    """UAT 4차 길라잡이: 모든 화면에 캐릭터 길라잡이가 들어가고, 사이드바 글 상자는 없습니다(12/14)."""
     import course
     monkeypatch.setattr(course.Course, "assessment_finished", lambda self: True)
     app = start_new_learner(make_app())
@@ -173,7 +173,8 @@ def test_sidebar_guide_for_every_screen(make_app, menu, monkeypatch):
     app.session_state["learn_page"] = menu
     app.run()
     assert not errors(app)
-    assert any(f"길라잡이 · {menu}" in block.value for block in app.sidebar.markdown)
+    assert not any("길라잡이 ·" in block.value for block in app.sidebar.markdown)
+    assert any("rw-mascot" in html.proto.body and menu in html.proto.body for html in app.get("html"))
 
 
 

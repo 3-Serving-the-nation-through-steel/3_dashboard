@@ -1,4 +1,4 @@
-"""길라잡이: 사이드바에 지금 화면에서 할 일과 다음 메뉴가 열리는 조건을 보여 줍니다 (UAT 4차).
+"""길라잡이: 캐릭터 말풍선으로 지금 화면에서 할 일과 다음 메뉴가 열리는 조건을 알려 줍니다 (UAT 4차, 12/14 캐릭터로 변경).
 
 AI 없이 정해진 글로 안내하므로 API 키가 필요 없습니다. 메뉴 이름은 course.py의 MENU_* 와 같아야 합니다.
 """
@@ -64,8 +64,6 @@ PAGE_GUIDES = {
     ),
 }
 
-
-PAGES_WITH_TASK_BOX = {MENU_PREVIEW, MENU_JOURNEY}
 
 # 길라잡이 캐릭터가 할 일마다 가리킬 화면 위치. PAGE_GUIDES의 할 일 순서와 같고, 마지막은 '다음 메뉴 여는 조건'입니다.
 # "선택자|글자"는 선택자에 맞는 것 중 그 글자가 들어 있는 첫 요소를 가리킵니다. 못 찾으면 다음 후보를 봅니다.
@@ -134,16 +132,6 @@ def mascot_html(data):
 
 
 def show_page_guide(page):
-    guide = PAGE_GUIDES.get(page)
-    if guide is None:
-        return
-    tasks, unlock = guide
-    with st.sidebar.container(border=True, key="page_guide"):
-        st.markdown(f"**길라잡이 · {page}**")
-        # 본문에 '지금 할 일' 상자가 있는 화면은 같은 말을 되풀이하지 않고 여는 조건만 보여 줍니다.
-        if page not in PAGES_WITH_TASK_BOX:
-            st.markdown("\n".join(f"- {task}" for task in tasks))
-        if unlock:
-            st.caption(unlock)
-    # 사이드바 안의 st.html은 스크립트를 실행하지 않아 본문 쪽에 그립니다. 화면에 차지하는 자리는 없습니다.
+    """화면별 할 일을 캐릭터 말풍선으로 안내합니다(예전 사이드바 글 상자는 12/14에 뺐습니다).
+    사이드바 안의 st.html은 스크립트를 실행하지 않아 본문 쪽에 그립니다. 화면에 차지하는 자리는 없습니다."""
     show_mascot(page)
