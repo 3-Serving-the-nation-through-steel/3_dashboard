@@ -1,5 +1,5 @@
 <script>
-// 압파곰 길라잡이: 할 일을 말풍선으로 알려 주고 그 위치로 움직여 가리킵니다. page_guide.py가 데이터를 넣습니다.
+// 길라잡이 캐릭터: 할 일을 말풍선으로 알려 주고 그 위치로 움직여 가리킵니다. page_guide.py가 데이터를 넣습니다.
 // 캐릭터는 이 프로젝트용으로 새로 그린 그림입니다(특정 회사 캐릭터를 옮겨 그리지 않음).
 (() => {
     // Streamlit은 type이 다른 script 태그를 지우므로 데이터를 코드 안에 바로 넣습니다.
@@ -11,36 +11,8 @@
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const STORE = "rw-mascot-hidden";
 
-    const SVG = `
-<svg viewBox="0 0 120 150" aria-hidden="true">
-  <g class="rw-m-body">
-    <path d="M30 150 L30 118 Q30 98 60 98 Q90 98 90 118 L90 150 Z" fill="#26456e" stroke="#1d2433" stroke-width="2.5"/>
-    <rect x="30" y="126" width="60" height="7" fill="#ff8a3d"/>
-    <path d="M60 99 L60 150" stroke="#1d2433" stroke-width="2"/>
-    <rect x="66" y="108" width="14" height="9" rx="2" fill="#fff" opacity=".85"/>
-    <path d="M33 112 Q20 122 24 136" fill="none" stroke="#26456e" stroke-width="11" stroke-linecap="round"/>
-    <circle cx="24" cy="137" r="7" fill="#fffaf2" stroke="#1d2433" stroke-width="2"/>
-  </g>
-  <g class="rw-m-arm">
-    <path d="M86 112 L112 112" stroke="#26456e" stroke-width="11" stroke-linecap="round"/>
-    <circle cx="114" cy="112" r="7" fill="#fffaf2" stroke="#1d2433" stroke-width="2"/>
-  </g>
-  <g class="rw-m-head">
-    <circle cx="27" cy="36" r="14" fill="#fffaf2" stroke="#1d2433" stroke-width="2.5"/>
-    <circle cx="27" cy="36" r="7" fill="#8fd3c8"/>
-    <circle cx="93" cy="36" r="14" fill="#fffaf2" stroke="#1d2433" stroke-width="2.5"/>
-    <circle cx="93" cy="36" r="7" fill="#8fd3c8"/>
-    <ellipse cx="60" cy="64" rx="42" ry="38" fill="#fffaf2" stroke="#1d2433" stroke-width="2.5"/>
-    <path d="M24 46 Q26 16 60 15 Q94 16 96 46 Z" fill="#f6b928" stroke="#1d2433" stroke-width="2.5"/>
-    <path d="M18 46 L102 46" stroke="#1d2433" stroke-width="4" stroke-linecap="round"/>
-    <path d="M60 17 L60 45" stroke="#d99a12" stroke-width="5"/>
-    <ellipse cx="38" cy="78" rx="9" ry="6" fill="#f7b3b3" opacity=".8"/>
-    <ellipse cx="82" cy="78" rx="9" ry="6" fill="#f7b3b3" opacity=".8"/>
-    <g class="rw-m-eyes"><circle cx="47" cy="66" r="3.8" fill="#1d2433"/><circle cx="73" cy="66" r="3.8" fill="#1d2433"/></g>
-    <path d="M57 73 Q60 76 63 73" fill="#1d2433" stroke="#1d2433" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M54 79 Q57 83 60 79 Q63 83 66 79" fill="none" stroke="#1d2433" stroke-width="2" stroke-linecap="round"/>
-  </g>
-</svg>`;
+    // 포즈 그림(mascot/*.webp)은 page_guide.py가 data URI로 넣어 줍니다.
+    const POSES = { wave: "__POSE_WAVE__", point: "__POSE_POINT__", done: "__POSE_DONE__" };
 
     const styleId = "rw-mascot-style";
     {
@@ -48,19 +20,16 @@
         const style = document.getElementById(styleId) || document.head.appendChild(document.createElement("style"));
         style.id = styleId;
         style.textContent = `
-.rw-mascot{position:fixed;z-index:1000002;left:0;top:0;width:96px;height:120px;pointer-events:none;
+.rw-mascot{position:fixed;z-index:1000002;left:0;top:0;width:100px;height:130px;pointer-events:none;
   transition:transform .9s cubic-bezier(.34,1.3,.64,1)}
 .rw-mascot.rw-still{transition:none}
-.rw-mascot svg{width:96px;height:120px;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 6px 10px rgba(0,0,0,.28))}
-.rw-mascot .rw-m-body,.rw-mascot .rw-m-head{animation:rw-bob 2.4s ease-in-out infinite}
-.rw-mascot .rw-m-arm{transform-origin:86px 112px;transform:rotate(var(--rw-arm,0deg));transition:transform .5s ease;
-  animation:rw-bob 2.4s ease-in-out infinite}
-.rw-mascot .rw-m-eyes{animation:rw-blink 4s infinite;transform-origin:60px 66px}
-.rw-mascot.rw-arrived svg{animation:rw-hop .5s ease}
+.rw-mascot .rw-m-fig{display:block;width:100px;height:130px;pointer-events:auto;cursor:pointer;border-radius:12px}
+.rw-mascot .rw-m-fig img{width:100%;height:100%;object-fit:contain;object-position:bottom;display:block;
+  filter:drop-shadow(0 6px 10px rgba(0,0,0,.28));animation:rw-bob 2.4s ease-in-out infinite}
+.rw-mascot.rw-arrived .rw-m-fig{animation:rw-hop .5s ease}
 @keyframes rw-bob{0%,100%{translate:0 0}50%{translate:0 -3px}}
-@keyframes rw-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
 @keyframes rw-hop{0%,100%{translate:0 0}40%{translate:0 -10px}}
-.rw-mascot-bubble{position:absolute;bottom:112px;right:-6px;width:280px;padding:.7rem .8rem .6rem;border-radius:14px;
+.rw-mascot-bubble{position:absolute;bottom:124px;right:-6px;width:280px;padding:.7rem .8rem .6rem;border-radius:14px;
   background:#fff;color:#1d2433;font-size:.88rem;line-height:1.45;pointer-events:auto;
   box-shadow:0 8px 24px rgba(0,0,0,.25);border:2px solid #1d2433}
 .rw-mascot-bubble::after{content:"";position:absolute;bottom:-9px;right:40px;width:14px;height:14px;background:#fff;
@@ -74,14 +43,14 @@
 .rw-mascot-bubble button{font:inherit;border:0;background:none;cursor:pointer;color:#26456e;padding:.15rem .35rem;border-radius:6px}
 .rw-mascot-bubble button:hover:not(:disabled){background:#eef3fa}
 .rw-mascot-bubble button:disabled{opacity:.35;cursor:default}
-.rw-mascot-bubble button:focus-visible,.rw-mascot svg:focus-visible{outline:3px solid #ff8a3d;outline-offset:2px}
+.rw-mascot-bubble button:focus-visible,.rw-mascot .rw-m-fig:focus-visible{outline:3px solid #ff8a3d;outline-offset:2px}
 .rw-mascot-nav{display:flex;justify-content:space-between;align-items:center;margin-top:.45rem;font-size:.78rem}
 .rw-mascot-nav .rw-go{background:#26456e;color:#fff;font-weight:700}
 .rw-mascot-nav .rw-go:hover:not(:disabled){background:#1b3352}
 .rw-mascot-hint{font-size:.74rem;color:#5b6577;margin-top:.2rem}
 .rw-mascot.rw-hidden .rw-mascot-bubble{display:none}
-.rw-mascot.rw-hidden{width:64px;height:80px}
-.rw-mascot.rw-hidden svg{width:64px;height:80px}
+.rw-mascot.rw-hidden{width:66px;height:86px}
+.rw-mascot.rw-hidden .rw-m-fig{width:66px;height:86px}
 .rw-mascot-ring{position:fixed;z-index:1000001;pointer-events:none;border:3px solid #ff8a3d;border-radius:12px;
   box-shadow:0 0 0 4px rgba(255,138,61,.25);transition:all .6s ease;opacity:0}
 .rw-mascot-ring.rw-on{opacity:1;animation:rw-pulse 1.6s ease-in-out infinite}
@@ -98,7 +67,7 @@
     const mascot = document.createElement("div");
     mascot.className = "rw-mascot rw-still";
     mascot.innerHTML = `
-<div class="rw-mascot-bubble" role="dialog" aria-label="압파곰 길라잡이">
+<div class="rw-mascot-bubble" role="dialog" aria-label="길라잡이">
   <div class="rw-mascot-head"><span></span><button type="button" data-act="hide" aria-label="길라잡이 접기">접기 ✕</button></div>
   <div class="rw-mascot-text" aria-live="polite"></div>
   <div class="rw-mascot-hint"></div>
@@ -107,11 +76,13 @@
     <span class="rw-mascot-count"></span>
     <button type="button" class="rw-go" data-act="next">다음 ▶</button>
   </div>
-</div>${SVG}`;
-    const svg = mascot.querySelector("svg");
-    svg.setAttribute("tabindex", "0");
-    svg.setAttribute("role", "button");
-    svg.setAttribute("aria-label", "압파곰 길라잡이 열기·닫기");
+</div>
+<div class="rw-m-fig" tabindex="0" role="button" aria-label="길라잡이 열기·닫기"><img alt=""></div>`;
+    const fig = mascot.querySelector(".rw-m-fig");
+    const img = fig.querySelector("img");
+    function pose(name) {
+        if (img.dataset.pose !== name) { img.dataset.pose = name; img.src = POSES[name]; }
+    }
     document.body.append(ring, mascot);
 
     const steps = guide.steps;
@@ -132,7 +103,7 @@
 
     function render(scroll) {
         const step = steps[index];
-        mascot.querySelector(".rw-mascot-head span").textContent = `압파곰 길라잡이 · ${guide.page}`;
+        mascot.querySelector(".rw-mascot-head span").textContent = `길라잡이 · ${guide.page}`;
         mascot.querySelector(".rw-mascot-text").innerHTML = step.html;
         mascot.querySelector(".rw-mascot-count").textContent = `${index + 1} / ${steps.length}`;
         mascot.querySelector('[data-act="prev"]').disabled = index === 0;
@@ -150,8 +121,9 @@
     function place() {
         const target = hidden ? null : findTarget(steps[index]);
         const vw = innerWidth, vh = innerHeight;
-        const w = hidden ? 64 : 96, h = hidden ? 80 : 120;
-        let x = vw - w - 18, y = vh - h - 14, arm = -35, hint = "";
+        const w = hidden ? 66 : 100, h = hidden ? 86 : 130;
+        const last = index === steps.length - 1;
+        let x = vw - w - 18, y = vh - h - 14, hint = "", name = last ? "done" : "wave";
         if (target) {
             const box = target.getBoundingClientRect();
             const visible = box.bottom > 40 && box.top < vh - 40;
@@ -161,29 +133,24 @@
                 const rightSpace = vw - box.right;
                 x = rightSpace > w + 30 ? box.right + 14 : Math.max(box.left - w - 14, 8);
                 if (x < box.left && rightSpace <= w + 30 && box.left < w + 30) x = Math.min(box.right - w - 8, vw - w - 8);
-                const handX = x + 86, handY = y + 112 * (h / 150);
-                const ax = (x + w / 2 < box.left + box.width / 2 ? box.left : box.right) - handX;
-                arm = Math.atan2(cy - handY, Math.abs(ax)) * 180 / Math.PI;
                 mascot.classList.toggle("rw-flip", x + w / 2 < vw / 2);
                 ring.style.left = `${box.left - 6}px`;
                 ring.style.top = `${box.top - 6}px`;
                 ring.style.width = `${box.width + 12}px`;
                 ring.style.height = `${box.height + 12}px`;
-                svg.style.transform = x > box.left + box.width / 2 ? "scaleX(-1)" : "";
+                // 가리키는 포즈는 오른쪽을 가리키므로 대상 왼쪽에 섰을 때만 씁니다(그림을 뒤집으면 글자가 뒤집혀서).
+                if (!last && x + w / 2 < box.left + box.width / 2) name = "point";
             } else {
                 hint = box.top >= vh - 40 ? "아래로 내려가면 있어요 ↓" : "위로 올라가면 있어요 ↑";
-                arm = box.top >= vh - 40 ? 60 : -60;
-                svg.style.transform = "";
                 mascot.classList.remove("rw-flip");
             }
             ring.classList.toggle("rw-on", visible);
         } else {
             ring.classList.remove("rw-on");
-            svg.style.transform = "";
             mascot.classList.remove("rw-flip");
         }
         mascot.querySelector(".rw-mascot-hint").textContent = hint;
-        mascot.style.setProperty("--rw-arm", `${Math.max(-70, Math.min(70, arm))}deg`);
+        pose(hidden ? "wave" : name);
         mascot.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     }
 
@@ -192,14 +159,14 @@
         if (act === "prev" && index > 0) { index -= 1; render(true); }
         else if (act === "next" && index < steps.length - 1) { index += 1; render(true); }
         else if (act === "hide") { hidden = true; sessionStorage.setItem(STORE, "1"); render(false); }
-        else if (event.target.closest("svg")) {
+        else if (event.target.closest(".rw-m-fig")) {
             hidden = !hidden;
             sessionStorage.setItem(STORE, hidden ? "1" : "0");
             render(!hidden);
         }
     }, { signal });
-    svg.addEventListener("keydown", event => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); svg.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+    fig.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); fig.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
     }, { signal });
 
     let queued = false;
