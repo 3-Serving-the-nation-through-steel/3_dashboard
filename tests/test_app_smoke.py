@@ -205,6 +205,25 @@ def test_analysis_question_comes_before_3d_and_shows_answer_label(make_app):
     assert not any("원본 라벨" in text for text in texts)
 
 
+def test_training_practice_starts_at_fixed_position(make_app):
+    """대응 훈련 판단 연습도 정답 위치가 아니라 S1 압하율에서 시작하고, 학습자가 위치를 바꿉니다."""
+    app = start_new_learner(make_app())
+    unlock_all(app)
+    app.session_state["learn_page"] = "대응 훈련"
+    app.run()
+    assert not errors(app)
+    picker = next(s for s in app.selectbox if s.label == "판단 연습 사례")
+    for case_id in ("D6-14233", "D6-14680", "D6-07943", "D6-03000"):
+        picker = next(s for s in app.selectbox if s.label == "판단 연습 사례")
+        picker.set_value(case_id).run()
+        heads = [m.value for m in app.markdown if m.value.startswith("**S")]
+        assert heads and heads[0] == "**S1 · 압하율**", case_id
+    app.radio(key="practice_stand_D6-03000").set_value(2).run()
+    app.selectbox(key="practice_variable_D6-03000").set_value("motor_power").run()
+    assert not errors(app)
+    assert any(m.value == "**S2 · 모터 출력**" for m in app.markdown)
+
+
 def test_question_helper_lists_faq_above_question_box(make_app, monkeypatch):
     """공정 질문 도우미: 자주 묻는 질문 목록을 누르면 그 답이 대화에 바로 나옵니다."""
     monkeypatch.delenv("ROLL_WATCH_OPENAI_API_KEY", raising=False)
