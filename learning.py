@@ -324,6 +324,23 @@ def _show_ai(case, *, include_outcome=False):
         st.info(f"두 결과를 비교하면 **{CLASS_NAMES[case['kind']]}**입니다.")
 
 
+PRACTICE_START = (1, "reduction")
+
+
+def _choose_practice_position(case_id):
+    stand_col, variable_col = st.columns(2)
+    stand = stand_col.radio(
+        "스탠드", (1, 2, 3, 4, 5), index=PRACTICE_START[0] - 1, horizontal=True,
+        format_func=lambda number: f"S{number}", key=f"practice_stand_{case_id}",
+    )
+    variable = variable_col.selectbox(
+        "비교 변수", list(VARIABLES), index=list(VARIABLES).index(PRACTICE_START[1]),
+        format_func=lambda key: VARIABLES[key][0], key=f"practice_variable_{case_id}",
+    )
+    st.caption("스탠드와 변수를 바꿔 가며 정상 참고값과 차이가 나는 곳을 찾아보세요.")
+    return stand, variable
+
+
 def show_judgment_practice(cases, *, picks=None, save_judgment=None, judged=frozenset()):
     picks = PRACTICE_CASES if picks is None else picks
     available = [case_id for case_id in picks if case_id in cases]
@@ -344,7 +361,9 @@ def show_judgment_practice(cases, *, picks=None, save_judgment=None, judged=froz
                                 + (" ✓ 저장함" if cid in done else ""),
     )
     case = cases[case_id]
-    stand, variable = picks[case_id]
+    # 모든 사례를 S1 압하율에서 시작하고, 학습자가 스탠드와 변수를 직접 바꿔 가며 찾게 합니다.
+    # 차이가 가장 큰 위치로 열면 정답 위치를 미리 알려 주게 됩니다 (BUG-05와 같은 이유).
+    stand, variable = _choose_practice_position(case_id)
     name, observed, reference, direction = show_observation_numbers(case, stand, variable)
     if case_id not in judgments and case_id in judged:
         # A~E 코일 학습에서 먼저 저장한 판단은 다시 내지 않아도 됩니다.
