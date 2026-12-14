@@ -2,6 +2,11 @@
 
 AI 없이 정해진 글로 안내하므로 API 키가 필요 없습니다. 메뉴 이름은 course.py의 MENU_* 와 같아야 합니다.
 """
+from html import escape
+import json
+from pathlib import Path
+import re
+
 import streamlit as st
 
 from course import (
@@ -60,6 +65,63 @@ PAGE_GUIDES = {
 
 PAGES_WITH_TASK_BOX = {MENU_PREVIEW, MENU_JOURNEY}
 
+# 압파곰이 할 일마다 가리킬 화면 위치. PAGE_GUIDES의 할 일 순서와 같고, 마지막은 '다음 메뉴 여는 조건'입니다.
+# "선택자|글자"는 선택자에 맞는 것 중 그 글자가 들어 있는 첫 요소를 가리킵니다. 못 찾으면 다음 후보를 봅니다.
+MAIN = '[data-testid="stMain"]'
+NEXT_MENU = '.st-key-learning_navigation button:disabled'
+NEXT_BUTTON = f"{MAIN} button|다음 ·"
+GUIDE_TARGETS = {
+    MENU_PREVIEW: ((".st-key-cold_rolling_preview", f"{MAIN} iframe"),
+                   (".st-key-cold_rolling_preview", f"{MAIN} iframe")),
+    MENU_PRE_QUIZ: ((".st-key-course_quiz_sheet", ".st-key-course_quiz"),
+                    (".st-key-course_quiz_actions", ".st-key-course_quiz")),
+    MENU_NORMAL: ((".st-key-normal_process_layout", f"{MAIN} iframe"),
+                  ('[role="tab"]|다섯 스탠드', ".st-key-normal_process_checklist")),
+    MENU_GLOSSARY: ((f'{MAIN} [data-testid="stTextInput"]',),
+                    (f'{MAIN} [role="tablist"]',)),
+    MENU_JOURNEY: ((".journey-guide", ".st-key-journey_candidate"),
+                   (".st-key-journey_route", ".st-key-coil_journey")),
+    MENU_ANALYSIS: ((f"{MAIN} details|예시", f"{MAIN} h1"),
+                    (".st-key-analysis_id", f'{MAIN} [data-testid="stForm"]')),
+    MENU_TRAINING: ((".st-key-judgment_case",),
+                    (f'{MAIN} [data-testid="stForm"]', ".st-key-judgment_case")),
+    MENU_ASSESSMENT: ((".st-key-course_quiz", ".st-key-completion_result", f"{MAIN} h1"),),
+    MENU_RESULTS: ((".st-key-completion_result",),
+                   (".st-key-sidebar_study_records", '[data-testid="stSidebar"] code')),
+}
+_MASCOT = Path(__file__).with_name("guide_mascot.html")
+
+
+def _inline(text):
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escape(text))
+
+
+def mascot_steps(page):
+    """압파곰 말풍선 단계: [{"html": 글, "targets": [선택자…]}]."""
+    tasks, unlock = PAGE_GUIDES[page]
+    targets = GUIDE_TARGETS.get(page, ())
+    steps = [{"html": _inline(task), "targets": list(targets[i]) if i < len(targets) else []}
+             for i, task in enumerate(tasks)]
+    if unlock:
+        # 본문의 '다음 · ○○' 버튼을 먼저 가리키고, 없으면 사이드바의 잠긴 메뉴를 가리킵니다.
+        steps.append({"html": "다음 메뉴는 이렇게 열려요. " + _inline(unlock), "targets": [NEXT_BUTTON, NEXT_MENU]})
+    return steps
+
+
+def show_mascot(page):
+    if page not in PAGE_GUIDES:
+        return
+    data = json.dumps({"page": page, "steps": mascot_steps(page)}, ensure_ascii=False)
+    st.html(mascot_html(data), unsafe_allow_javascript=True)
+
+
+def mascot_html(data):
+    """Streamlit의 HTML 정리기(DOMPurify)는 script 글 안에 '<div'처럼 태그 모양 글자가 있으면 script를 통째로 지웁니다.
+    그래서 script 안의 '<'를 자바스크립트 문자열 표기 '\\x3c'로 바꿔 넣습니다(실행 결과는 같음)."""
+    text = _MASCOT.read_text(encoding="utf-8").replace("__GUIDE_DATA__", data)
+    start, end = text.index("<script>") + len("<script>"), text.rindex("</script>")
+    return text[:start] + re.sub(r"<(?=[/\w!])", r"\\x3c", text[start:end]) + text[end:]
+
 
 def show_page_guide(page):
     guide = PAGE_GUIDES.get(page)
@@ -73,3 +135,5 @@ def show_page_guide(page):
             st.markdown("\n".join(f"- {task}" for task in tasks))
         if unlock:
             st.caption(unlock)
+    # 사이드바 안의 st.html은 스크립트를 실행하지 않아 본문 쪽에 그립니다. 화면에 차지하는 자리는 없습니다.
+    show_mascot(page)

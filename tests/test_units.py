@@ -149,3 +149,21 @@ def test_ai_score_is_explained_in_glossary_and_helper():
     assert "확률은 아닙니다" in COMPARISON_TERMS["AI 이상 점수"]
     titles = [title for title, _ in _answer_terms("AI 점수가 뭐야?")]
     assert titles[0] == "AI 이상 점수"
+
+
+def test_mascot_has_a_step_and_target_for_every_task():
+    import json
+    from page_guide import GUIDE_TARGETS, PAGE_GUIDES, _MASCOT, mascot_steps
+
+    assert "__GUIDE_DATA__" in _MASCOT.read_text(encoding="utf-8")
+    for page, (tasks, unlock) in PAGE_GUIDES.items():
+        steps = mascot_steps(page)
+        assert len(steps) == len(tasks) + bool(unlock)
+        assert all(step["targets"] for step in steps), page
+        assert len(GUIDE_TARGETS[page]) == len(tasks), page
+    # Streamlit의 HTML 정리기가 script를 지우지 않도록 script 안에 태그 모양 글자가 없어야 합니다.
+    import re
+    from page_guide import mascot_html
+    html = mascot_html(json.dumps({"page": "x", "steps": mascot_steps(page)}, ensure_ascii=False))
+    inner = html[html.index("<script>") + len("<script>"):html.rindex("</script>")]
+    assert not re.search(r"<[/\w!]", inner)
