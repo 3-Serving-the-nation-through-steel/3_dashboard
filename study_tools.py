@@ -8,6 +8,7 @@ import secrets
 from urllib.request import Request, urlopen
 
 import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
 
 from data_utils import VARIABLES
 from glossary import COMPARISON_TERMS, PROCESS_STAGES, PROCESS_TERMS, VARIABLE_GUIDE, VARIABLE_GUIDE_EMPHASIS
@@ -296,7 +297,63 @@ _AI_INSTRUCTIONS = "\n".join((
 ))
 
 
-def _request_ai_answer(question, history, api_key):
+# 질문 도우미 AI. Streamlit Secrets(또는 환경 변수)에 Gemini 키가 있으면 Gemini를, 없고 OpenAI 키가 있으면 OpenAI를 씁니다.
+AI_PROVIDERS = {
+    "gemini": ("ROLL_WATCH_GEMINI_API_KEY", "Google Gemini API"),
+    "openai": ("ROLL_WATCH_OPENAI_API_KEY", "OpenAI API"),
+}
+# 무료 한도가 하루 요청 수가 넉넉한 Flash-Lite를 기본으로 씁니다. 다른 모델은 ROLL_WATCH_GEMINI_MODEL로 바꿉니다.
+GEMINI_DEFAULT_MODEL = "gemini-3.1-flash-lite"
+
+
+def _setting(name):
+    try:
+        value = st.secrets.get(name)
+    except (StreamlitSecretNotFoundError, OSError):
+        value = None
+    return str(value if isinstance(value, str) else getenv(name, "")).strip()
+
+
+def _ai_provider():
+    """(제공자 이름, 키). 키가 없으면 (None, "")."""
+    for provider, (setting, _) in AI_PROVIDERS.items():
+        key = _setting(setting)
+        if key:
+            return provider, key
+    return None, ""
+
+
+def _request_gemini_answer(question, history, api_key):
+    contents = []
+    for previous in history[-2:]:
+        contents.append({"role": "user", "parts": [{"text": previous["question"]}]})
+        contents.append({"role": "model", "parts": [{"text": previous["answer"]}]})
+    contents.append({"role": "user", "parts": [{"text": question}]})
+    model = _setting("ROLL_WATCH_GEMINI_MODEL") or GEMINI_DEFAULT_MODEL
+    request = Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        data=json.dumps({
+            "system_instruction": {"parts": [{"text": _AI_INSTRUCTIONS}]},
+            "contents": contents,
+            "generationConfig": {"maxOutputTokens": 1024},
+        }).encode("utf-8"),
+        # 키는 주소가 아니라 헤더로 보냅니다. 주소에 넣으면 오류 로그에 키가 남을 수 있습니다.
+        headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urlopen(request, timeout=15) as response:
+        payload = json.load(response)
+    candidates = payload.get("candidates") if isinstance(payload, dict) else None
+    if not candidates or not isinstance(candidates[0], dict):
+        return ""
+    parts = (candidates[0].get("content") or {}).get("parts") or ()
+    return "".join(part.get("text", "") for part in parts
+                   if isinstance(part, dict) and not part.get("thought")).strip()
+
+
+def _request_ai_answer(question, history, api_key, provider="openai"):
+    if provider == "gemini":
+        return _request_gemini_answer(question, history, api_key)
     conversation = []
     for previous in history[-2:]:
         conversation.append({"role": "user", "content": previous["question"]})
@@ -327,13 +384,13 @@ def _request_ai_answer(question, history, api_key):
     return "\n\n".join(part.strip() for part in parts if isinstance(part, str) and part.strip())
 
 
-def _answer_process_question(question, history, api_key):
+def _answer_process_question(question, history, api_key, provider="openai"):
     faq = match_faq(question)
     if faq:
         return {"question": question, "answer": faq.answer, "source": "faq"}
     if api_key:
         try:
-            answer = _request_ai_answer(question, history, api_key)
+            answer = _request_ai_answer(question, history, api_key, provider)
         except (OSError, HTTPException, TypeError, ValueError):
             answer = ""
         if answer:
@@ -375,13 +432,14 @@ def _show_faq_list():
 
 def show_question_helper():
     with st.expander("공정 질문 도우미"):
-        api_key = getenv("ROLL_WATCH_OPENAI_API_KEY", "").strip()
+        provider, api_key = _ai_provider()
         history = st.session_state.setdefault("process_questions", [])
         _show_faq_list()
         st.divider()
         if api_key:
             st.markdown("**AI 도우미에게 물어보기**")
-            st.caption("목록에 없는 질문은 AI가 학습 자료를 바탕으로 답해요. 질문과 최근 대화는 OpenAI API로 전송돼요.")
+            st.caption("목록에 없는 질문은 AI가 학습 자료를 바탕으로 답해요. "
+                       f"질문과 최근 대화는 {AI_PROVIDERS[provider][1]}로 전송되니 이름이나 사번은 쓰지 마세요.")
         else:
             st.markdown("**직접 물어보기**")
             st.caption("목록에 없는 질문은 학습 자료에서 가장 가까운 설명을 찾아 드려요.")
@@ -390,7 +448,7 @@ def show_question_helper():
             ask = st.form_submit_button("질문하기")
         if ask and question.strip():
             with st.spinner("질문에 맞는 설명을 찾는 중…"):
-                history.append(_answer_process_question(question.strip(), history, api_key))
+                history.append(_answer_process_question(question.strip(), history, api_key, provider))
                 del history[:-5]
         if history:
             with st.container(height=280):

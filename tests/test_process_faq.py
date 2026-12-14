@@ -63,7 +63,7 @@ def test_faq_answer_skips_ai(monkeypatch):
 
 def test_harder_question_uses_ai(monkeypatch):
     calls = []
-    monkeypatch.setattr(study_tools, "_request_ai_answer", lambda q, h, k: calls.append(q) or "AI 설명")
+    monkeypatch.setattr(study_tools, "_request_ai_answer", lambda q, h, k, *_: calls.append(q) or "AI 설명")
     turn = study_tools._answer_process_question(AI_QUESTIONS[0], [], "test-key")
     assert turn == {"question": AI_QUESTIONS[0], "answer": "AI 설명", "source": "ai"}
     assert calls == [AI_QUESTIONS[0]]
@@ -90,3 +90,30 @@ def test_missing_faq_file_does_not_break_helper(monkeypatch, tmp_path):
     assert match_faq("장력이 뭐야") is None
     turn = study_tools._answer_process_question("장력이 뭐야", [], "")
     assert turn["source"] == "local" and "장력" in turn["answer"]
+
+
+def test_gemini_key_is_used_first(monkeypatch):
+    monkeypatch.setattr(study_tools, "_setting", {
+        "ROLL_WATCH_GEMINI_API_KEY": "g-key", "ROLL_WATCH_OPENAI_API_KEY": "o-key"}.get)
+    assert study_tools._ai_provider() == ("gemini", "g-key")
+
+
+def test_gemini_request_reads_answer_and_keeps_key_out_of_url(monkeypatch):
+    import io
+    import json as jsonlib
+    sent = {}
+
+    def fake_urlopen(request, timeout):
+        sent["url"], sent["headers"] = request.full_url, dict(request.header_items())
+        sent["body"] = jsonlib.loads(request.data)
+        body = {"candidates": [{"content": {"parts": [{"text": "생각", "thought": True}, {"text": "장력은 당기는 힘입니다."}]}}]}
+        return io.BytesIO(jsonlib.dumps(body).encode())
+
+    monkeypatch.setattr(study_tools, "urlopen", fake_urlopen)
+    monkeypatch.setattr(study_tools, "_setting", lambda name: "")
+    history = [{"question": "앞 질문", "answer": "앞 답"}]
+    answer = study_tools._request_ai_answer("장력이 크면 어때요?", history, "secret-key", "gemini")
+    assert answer == "장력은 당기는 힘입니다."
+    assert "secret-key" not in sent["url"] and study_tools.GEMINI_DEFAULT_MODEL in sent["url"]
+    assert sent["headers"]["X-goog-api-key"] == "secret-key"
+    assert [c["role"] for c in sent["body"]["contents"]] == ["user", "model", "user"]
