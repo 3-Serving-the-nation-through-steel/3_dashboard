@@ -284,3 +284,10 @@ def test_trainer_review_shows_criteria_and_opens_next_report(make_app, tmp_path,
     assert any("남은 검토 대기" in message.value for message in app.success)
     assert any("검토 대기 1건" in caption.value for caption in app.caption)
     assert next(box for box in app.selectbox if box.label == "검토할 제출물").value != first
+
+
+def test_start_screen_shows_brand_name(make_app):
+    app = make_app()
+    app.run()
+    texts = " ".join(c.value for c in app.caption)
+    assert "압파(압연의 파트너)" in texts

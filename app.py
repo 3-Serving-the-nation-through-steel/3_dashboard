@@ -222,6 +222,7 @@ finally:
         save_progress(records)
 
 st.divider()
+st.caption("ROLL WATCH · 압파(압연의 파트너) 교육 플랫폼")
 st.caption(data_notice)
 st.caption(
     "출처: [철강 제조 흐름 (포스코 뉴스룸)](https://newsroom.posco.com/en/factories-produce-steel-smart-way/) · "
