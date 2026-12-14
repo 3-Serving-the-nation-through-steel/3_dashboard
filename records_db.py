@@ -260,7 +260,7 @@ class StudyRecords:
         parameters = _training_scope_params(groups)
         with self._transaction() as session:
             learners = session.execute(text(f"""
-                SELECT learner.session_key, learner.alias,
+                SELECT learner.session_key, learner.alias, code.access_code,
                        learner.started_at, activity.last_activity_at, resume.state_json, resume.revision,
                        (SELECT MAX(entered_at) FROM case_progress p WHERE p.session_key = learner.session_key) AS last_visit,
                        (SELECT COUNT(*) FROM judgment_submission j WHERE j.session_key = learner.session_key) AS judgments,
@@ -268,6 +268,7 @@ class StudyRecords:
                 FROM learning_session learner
                 LEFT JOIN learning_activity activity USING (session_key)
                 LEFT JOIN learning_resume resume USING (session_key)
+                LEFT JOIN learning_access_code code USING (session_key)
                 WHERE {TRAINING_SCOPE}
             """).bindparams(TRAINING_GROUPS_PARAM), parameters).mappings().all()
             assessments = session.execute(text(f"""

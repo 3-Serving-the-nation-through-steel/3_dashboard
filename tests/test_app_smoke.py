@@ -258,6 +258,33 @@ def test_trainer_overview_shows_stages_idle_learners_and_hides_tests(make_app, t
     assert stages.loc[stages["단계"] == "냉간압연 미리보기", "인원"].item() == hidden_count + 1
 
 
+def test_trainer_learner_list_shows_access_codes(make_app, tmp_path, monkeypatch):
+    """12/14 요청: 교육 담당자가 학습자 기록에서 학습 코드를 보고, 코드로도 찾을 수 있습니다."""
+    import records_db
+    from db_bridge import BASE
+    from records_db import open_study
+    from study_session import format_code
+    from trainer_access import _code_digest
+
+    app = make_app()
+    code = "TESTLEAD1234ABCD"
+    app.secrets["training_staff"] = {"lead": {"code": code, "all_learners": True}}
+    monkeypatch.setattr(records_db.st, "secrets", {})
+    store = open_study(tmp_path / "learning_records.db", seed_path=BASE / "local.db")
+    learner = format_code(store.issue_session("코드 확인 학습자").access_code())
+    store.issue_session("다른 학습자")
+    app.session_state["training_login"] = ("lead", _code_digest(code))
+    app.session_state["trainer_menu"] = "학습자 기록"
+    app.run()
+    assert not errors(app)
+    table = next(frame.value for frame in app.dataframe if "학습 코드" in frame.value.columns)
+    assert learner in table["학습 코드"].tolist()
+
+    app.text_input[0].set_value(learner.replace("-", "").lower()).run()
+    table = next(frame.value for frame in app.dataframe if "학습 코드" in frame.value.columns)
+    assert table["닉네임"].tolist() == ["코드 확인 학습자"]
+
+
 def test_trainer_review_shows_criteria_and_opens_next_report(make_app, tmp_path, monkeypatch):
     """제출물 검토: 인계 보고 옆에 피드백 기준이 보이고, 저장하면 남은 제출물이 바로 열립니다."""
     import json
