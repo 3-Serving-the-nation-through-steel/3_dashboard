@@ -218,6 +218,21 @@ def test_question_helper_lists_faq_above_question_box(make_app, monkeypatch):
     assert any(t.label == "냉간압연이나 공정 용어에 대해 물어보세요" for t in app.text_input)
 
 
+@pytest.mark.parametrize("menu", ["사전 문항", "학습 평가"])
+def test_question_helper_is_locked_during_quizzes(make_app, monkeypatch, menu):
+    """평가를 푸는 동안에는 질문 도우미로 답을 찾지 못하게 잠급니다 (사전·사후 비교 보호)."""
+    monkeypatch.delenv("ROLL_WATCH_OPENAI_API_KEY", raising=False)
+    app = start_new_learner(make_app())
+    unlock_all(app)
+    app.session_state["learn_page"] = menu
+    app.run()
+    assert not errors(app)
+    assert app.session_state["learn_page"] == menu
+    assert not any(t.label == "냉간압연이나 공정 용어에 대해 물어보세요" for t in app.text_input)
+    assert not any(b.label == "냉간압연이 뭐예요?" for b in app.button)
+    assert any("평가를 푸는 동안에는" in c.value for c in app.caption)
+
+
 def test_trainer_overview_shows_stages_idle_learners_and_hides_tests(make_app, tmp_path, monkeypatch):
     """교육 담당자 1단계 개선: 단계별 인원, 멈춘 학습자, 수료 인원, 시험 학습자 빼기."""
     import sqlite3

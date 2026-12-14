@@ -199,7 +199,7 @@ show_navigation(course)
 page = MENU_RESULTS if st.session_state.study_view_records else st.session_state.learn_page
 # UAT 4차: 질문 도우미가 사이드바 맨 아래에 있어 잘 안 보였습니다. 메뉴 바로 아래로 올립니다.
 with st.sidebar:
-    show_question_helper()
+    show_question_helper(locked=page in (MENU_PRE_QUIZ, MENU_ASSESSMENT))
 show_study_controls(records)
 if require_login and st.sidebar.button("로그아웃", type="tertiary"):
     st.session_state.role = None

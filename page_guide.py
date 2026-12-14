@@ -69,13 +69,15 @@ PAGE_GUIDES = {
 # "선택자|글자"는 선택자에 맞는 것 중 그 글자가 들어 있는 첫 요소를 가리킵니다. 못 찾으면 다음 후보를 봅니다.
 MAIN = '[data-testid="stMain"]'
 NEXT_MENU = '.st-key-learning_navigation button:disabled'
+# 3D·공정 그림 컴포넌트. 버전에 따라 iframe이 아니라 이 상자 안에 그려집니다.
+VIEWER = f'{MAIN} [data-testid="stBidiComponentIsolated"]'
 NEXT_BUTTON = f"{MAIN} button|다음 ·"
 GUIDE_TARGETS = {
-    MENU_PREVIEW: ((".st-key-cold_rolling_preview", f"{MAIN} iframe"),
-                   (".st-key-cold_rolling_preview", f"{MAIN} iframe")),
+    MENU_PREVIEW: ((".st-key-factory_mill_view", ".st-key-cold_rolling_preview", VIEWER, f"{MAIN} iframe"),
+                   (".st-key-factory_mill_view", ".st-key-cold_rolling_preview", VIEWER, f"{MAIN} iframe")),
     MENU_PRE_QUIZ: ((".st-key-course_quiz_sheet", ".st-key-course_quiz"),
                     (".st-key-course_quiz_actions", ".st-key-course_quiz")),
-    MENU_NORMAL: ((".st-key-normal_process_layout", f"{MAIN} iframe"),
+    MENU_NORMAL: ((".st-key-normal_process_layout", VIEWER, f"{MAIN} iframe"),
                   ('[role="tab"]|다섯 스탠드', ".st-key-normal_process_checklist")),
     MENU_GLOSSARY: ((f'{MAIN} [data-testid="stTextInput"]',),
                     (f'{MAIN} [role="tablist"]',)),
@@ -109,7 +111,7 @@ JOURNEY_STEPS = (
         ("<b>이 코일로 시작 →</b>을 누르면 B 공정 탐색으로 넘어가요.", [f"{MAIN} button|이 코일로 시작"]),
     )),
     ("B 공정 탐색", (
-        ("그림에서 <b>S1 → S5</b>를 차례로 눌러요. 스탠드는 압연기 한 대예요.", [f"{MAIN} iframe"]),
+        ("그림에서 <b>S1 → S5</b>를 차례로 눌러요. 스탠드는 압연기 한 대예요.", [VIEWER, f"{MAIN} iframe"]),
         ("수치를 바꿔 가며 표와 그래프로 그 스탠드의 값을 확인해요.", [".st-key-journey_readings"]),
         ("<b>정상 범위와 비교하기 →</b>를 누르면 C 정상 비교로 넘어가요.", [".st-key-journey_forward_1"]),
     )),
@@ -148,8 +150,11 @@ def mascot_steps(page):
     steps = [{"html": _inline(task), "targets": list(targets[i]) if i < len(targets) else []}
              for i, task in enumerate(tasks)]
     if unlock:
-        # 본문의 '다음 · ○○' 버튼을 먼저 가리키고, 없으면 사이드바의 잠긴 메뉴를 가리킵니다.
-        steps.append({"html": "다음 메뉴는 이렇게 열려요. " + _inline(unlock), "targets": [NEXT_BUTTON, NEXT_MENU]})
+        # 본문의 '다음 · ○○' 버튼을 먼저 가리키고, 없으면 사이드바의 잠긴 메뉴,
+        # 그것도 없으면(메뉴가 이미 다 열린 경우) 바로 앞 할 일의 위치를 가리킵니다.
+        fallback = list(targets[-1]) if targets else []
+        steps.append({"html": "다음 메뉴는 이렇게 열려요. " + _inline(unlock),
+                      "targets": [NEXT_BUTTON, NEXT_MENU, *fallback]})
     return steps
 
 

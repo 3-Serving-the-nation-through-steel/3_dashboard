@@ -470,7 +470,13 @@ def _open_conversation():
     st.session_state.helper_open_dialog = True
 
 
-def show_question_helper():
+def show_question_helper(locked=False):
+    # 사전 문항·학습 평가를 푸는 동안 도우미로 정답을 찾으면 사전·사후 비교(교육 효과)가 흐려집니다.
+    if locked:
+        with st.expander("공정 질문 도우미"):
+            st.caption("평가를 푸는 동안에는 질문 도우미를 쓸 수 없어요. 다른 메뉴로 가면 다시 쓸 수 있어요.")
+        st.session_state.pop("helper_open_dialog", None)
+        return
     with st.expander("공정 질문 도우미"):
         provider, api_key = _ai_provider()
         history = st.session_state.setdefault("process_questions", [])
