@@ -33,6 +33,7 @@ _HTML = """
         <!-- UAT 4차: 재생 버튼이 아래 버튼 줄에 있어 찾기 어려워, 그림 가운데 아래에 겹쳐 둡니다. -->
         <div class="mill3d-play-overlay">
             <button type="button" class="mill3d-play" data-action="play" aria-pressed="false">▶ 공정 재생</button>
+            <button type="button" class="mill3d-speed" data-action="next-stage" hidden>다음 공정 ▶</button>
             <button type="button" class="mill3d-speed" data-action="speed" aria-label="재생 속도 1배, 누르면 2배">1×</button>
         </div>
     </div>
@@ -84,7 +85,7 @@ _CSS = """
 .mill3d-view-controls button { min-width: 2.4rem; color: #eff4f7; background: #13212ce8; border-color: #527080; }
 .mill3d-play-overlay { position: absolute; left: 50%; bottom: .9rem; transform: translateX(-50%); z-index: 2;
     display: flex; gap: .45rem; align-items: center; }
-.mill3d .mill3d-play-overlay button.mill3d-speed { min-height: 2.8rem; min-width: 3.4rem; border-radius: 999px;
+.mill3d .mill3d-play-overlay button.mill3d-speed { min-height: 2.8rem; min-width: 3.4rem; white-space: nowrap; border-radius: 999px;
     color: #eff4f7; background: #13212ce8; border-color: #527080; font-weight: 700; box-shadow: 0 6px 18px #0b161f73; }
 .mill3d .mill3d-play-overlay button.mill3d-play { font-size: .98rem; padding: .6rem 1.3rem; min-height: 2.8rem;
     border-radius: 999px; box-shadow: 0 6px 18px #0b161f73; }

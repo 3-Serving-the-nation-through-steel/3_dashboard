@@ -411,6 +411,7 @@ export default function({parentElement, data, setStateValue}) {
     const action = name => controls.find(button => button.dataset.action === name);
     const play = action("play");
     const speedButton = action("speed");
+    const nextStageButton = action("next-stage");
     const speeds = [1, 2, 4];
     const fallback = parentElement.querySelector(".mill3d-fallback");
     const viewport = parentElement.querySelector(".mill3d-view");
@@ -583,6 +584,7 @@ export default function({parentElement, data, setStateValue}) {
             return row;
         });
         detail("metrics").replaceChildren(...rows);
+        if (inFactory) nextStageButton.disabled = stop >= data.route.length - 1;
         action("previous").disabled = stop === 0;
         action("next").disabled = stop === data.stops.length - 1;
         schedule();
@@ -623,6 +625,19 @@ export default function({parentElement, data, setStateValue}) {
         speedButton.textContent = `${speed}×`;
         speedButton.setAttribute("aria-label", `재생 속도 ${speed}배, 누르면 ${next}배`);
         speedButton.title = `재생 속도 ${speed}배 (누르면 ${next}배)`;
+    }
+    // 재생 중에는 다음 공정의 시작으로 건너뛰어 계속 재생하고, 멈춰 있으면 다음 공정을 고릅니다.
+    function nextStage() {
+        if (mode !== "factory") return;
+        const index = playing ? factoryFrame(phase).index : selected;
+        const next = index + 1;
+        if (next >= data.route.length) return;
+        if (!playing) {
+            choose(next);
+            return;
+        }
+        phase = factoryStartTime(next);
+        select(next);
     }
     function startPlaying() {
         playing = true;
@@ -685,6 +700,8 @@ export default function({parentElement, data, setStateValue}) {
         millStops.hidden = inFactory;
         action("enter").hidden = !inFactory;
         action("overview").hidden = inFactory || !data.route;
+        // '다음 공정'은 제철소 전경의 공정 순서에만 있습니다. 냉간압연 안에서는 '다음 위치' 버튼을 씁니다.
+        nextStageButton.hidden = !inFactory;
         viewport.dataset.scene = mode;
         markerLayer.hidden = !inFactory || !renderer;
         pause();
@@ -744,6 +761,7 @@ export default function({parentElement, data, setStateValue}) {
             // UAT 4차: 공정 순서 재생 중에는 카메라가 재생을 따라가서 전체 보기가 듣지 않았습니다. 재생을 멈추고 돌아갑니다.
             case "reset": if (playing) pause(); resetCamera(); schedule(); break;
             case "fullscreen": toggleFullscreen(); break;
+            case "next-stage": nextStage(); break;
             case "speed": setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length]); break;
             case "focus": focusCamera(); break;
             case "previous": choose(selected - 1); break;
