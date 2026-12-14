@@ -524,6 +524,8 @@ def _assessment_observation(form, attempt, comparison_case, ai_case, stand, vari
         reduction_direction = _measurement(comparison_case, expected["stand"], "reduction")[3]
         attempt.update({
             "first_scores": score_first_section(response, comparison_case), "first_answers": response,
+            "answer_key": _first_answer_key(response, comparison_case)
+                          + [_key_row("AI 공개 전 관측값 비교", direction, expected_direction)],
             "evidence": _observation_sentence(ai_case, stand, name, observed, reference, direction),
             "follow_up": follow_up,
             "case_ids": [comparison_case["id"], ai_case["id"]],
@@ -563,7 +565,11 @@ def _second_section(form, attempt, ai_case, stand, variable, save_assessment):
             return
         response = {"prediction": prediction, "label": label, "outcome": outcome}
         score, required = score_ai_section(response, ai_case)
+        expected_ai = (("AI가 내린 판단", prediction, "이상" if ai_case["pred"] else "정상"),
+                       ("원본 정답의 판단", label, "이상" if ai_case["labels"] else "정상"),
+                       ("두 결과 비교", outcome, CLASS_NAMES[ai_case["kind"]]))
         submission = {
+            "answer_key": [*attempt.get("answer_key", ()), *(_key_row(*row) for row in expected_ai)],
             "ai_score": score, "ai_required": required, "ai_answers": response, "report": report.strip(),
             "ai_explanation": (
                 f"이 사례의 AI 예측은 {'이상' if ai_case['pred'] else '정상'}, "
@@ -581,6 +587,42 @@ def _second_section(form, attempt, ai_case, stand, variable, save_assessment):
         _next_step()
 
 
+def _key_row(question, mine, correct):
+    return {"문항": question, "내 답": str(mine), "정답": str(correct), "채점": "⭕ 맞음" if mine == correct else "❌ 틀림"}
+
+
+def _first_answer_key(response, case):
+    """선택형 문항마다 내 답과 정답. 제출 뒤 틀린 문항과 정답을 보여 주는 데 씁니다."""
+    expected = _expected_measurements(case)
+    stand = expected["stand"]
+    rows = [
+        _key_row("강판이 이동하는 순서", " → ".join(response["order"]), " → ".join(STAGE_ORDER)),
+        _key_row("작업 롤의 역할", response["roll"], "강판을 눌러 두께를 줄인다"),
+        *(_key_row(f"용어 · {question}", answer, correct)
+          for (question, correct), answer in zip(TERM_QUESTIONS.items(), response["terms"])),
+        _key_row("비교할 정상 참고값", f"제품군 {response['product']} · 스탠드 {response['stand']}",
+                 f"제품군 {expected['product']} · 스탠드 {stand}"),
+    ]
+    if "force_direction" in response:
+        rows += [
+            _key_row("압연력 관측값", response["force_direction"], _measurement(case, stand, "force")[3]),
+            _key_row("압하율 관측값", response["reduction_direction"], _measurement(case, stand, "reduction")[3]),
+            _key_row("다음에 할 일", response["inference"], COMPARISON_CONCLUSION),
+        ]
+    return rows
+
+
+def _show_answer_key(attempt):
+    rows = attempt.get("answer_key")
+    if not rows:
+        return
+    wrong = sum(row["채점"].startswith("❌") for row in rows)
+    st.markdown(f"**선택 문항 채점** · {len(rows)}문항 중 {len(rows) - wrong}개 맞음")
+    if wrong:
+        st.caption("❌ 표시된 문항의 정답을 확인하세요. 관측 보고(서술)는 교육 담당자가 따로 채점합니다.")
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+
 def _result(form, attempt):
     review = attempt.get("review")
     if review is None:
@@ -589,9 +631,13 @@ def _result(form, attempt):
         status = "통과" if review["passed"] else "보완 필요"
         st.metric(f"{form}형 · {status}", f"{review['total']}/100점")
         st.caption("종합 평가 통과 기준 **80점 이상** · AI 예측과 원본 정답을 각각 구분 · 담당자 확인 요청과 권한 범위 준수")
+        # 12/14 결정(A안): 수료는 사후 문항 기준. 종합 평가는 제출하면 단계 완료이고, 점수는 수료 판정에 넣지 않습니다.
+        st.caption("종합 평가 점수는 수료 판정에 들어가지 않아요. 제출하면 학습 평가 단계가 완료되고, "
+                   "수료는 사후 문항 기준으로 정해요.")
         st.table(pd.DataFrame({"항목": GOALS, "받은 점수": review["scores"], "배점": WEIGHTS}))
         st.write("**교육 담당자 피드백**")
         st.text(review["feedback"])
+    _show_answer_key(attempt)
     if "ai_explanation" in attempt:
         st.markdown("**수치 비교와 AI 분류 해설**")
         for key in ("comparison_explanation", "observation_explanation", "ai_explanation"):
@@ -682,27 +728,69 @@ def show_assessment(cases, change_page, *, save_assessment=None, title=True):
             return
         form = "B"
     attempt = attempts.setdefault(form, {})
+    retry = st.session_state.get("assessment_retry")
+    if retry and "report" in attempt:
+        _show_retry(retry, cases)
+        return
     if "report" in attempt:
         _result(form, attempt)
         if form == "B" and "review" in attempt and not attempt["review"]["passed"]:
             _retraining(attempt, change_page, final=True)
         elif "review" not in attempt:
             st.write("채점이 끝나면 내 학습 기록에서 결과와 피드백을 확인할 수 있습니다.")
+        _retry_button(form)
         return
     st.subheader(f"{form}형 {'첫 평가' if form == 'A' else '재평가'}")
+    _run_steps(form, form, attempt, cases, save_assessment)
+
+
+def _run_steps(key, form, attempt, cases, save_assessment):
+    """평가 4단계 중 지금 단계를 보여 줍니다. key는 화면 위젯 이름을 나누는 데 씁니다."""
     comparison_id, ai_id, stand, variable = ASSESSMENT_CASES[form]
     if "first_scores" in attempt:
         st.progress(1.0, text="4 / 4 · AI 결과와 보고")
-        _second_section(form, attempt, cases[ai_id], stand, variable, save_assessment)
+        _second_section(key, attempt, cases[ai_id], stand, variable, save_assessment)
     elif "comparison_answers" in attempt:
         st.progress(.75, text="3 / 4 · AI 공개 전 관찰")
-        _assessment_observation(form, attempt, cases[comparison_id], cases[ai_id], stand, variable)
+        _assessment_observation(key, attempt, cases[comparison_id], cases[ai_id], stand, variable)
     elif "basics_answers" in attempt:
         st.progress(.5, text="2 / 4 · 같은 조건에서 정상 참고값 비교")
-        _assessment_comparison(form, attempt, cases[comparison_id])
+        _assessment_comparison(key, attempt, cases[comparison_id])
     else:
         st.progress(.25, text="1 / 4 · 공정 순서와 용어")
-        _assessment_basics(form, attempt)
+        _assessment_basics(key, attempt)
+
+
+def _start_retry(form):
+    st.session_state.assessment_retry = {"form": form, "attempt": {}}
+    st.session_state.scroll_to_page_top = True
+
+
+def _stop_retry():
+    st.session_state.pop("assessment_retry", None)
+    st.session_state.scroll_to_page_top = True
+
+
+def _retry_button(form):
+    st.button("문제 다시 풀기", key="assessment_retry_start", on_click=_start_retry, args=(form,))
+    st.caption("같은 문제를 연습으로 다시 풀어요. 처음 제출한 답안과 채점, 수료 판정은 바뀌지 않아요.")
+
+
+def _show_retry(retry, cases):
+    """제출한 평가를 연습으로 다시 풀기. 기록 DB에 저장하지 않습니다."""
+    form, attempt = retry["form"], retry["attempt"]
+    st.subheader(f"{form}형 다시 풀기 (연습)")
+    st.caption("연습이라 기록에 저장하지 않아요. 처음 제출한 답안과 채점은 그대로예요.")
+    if "report" in attempt:
+        score = sum(attempt["first_scores"]) + attempt["ai_score"]
+        st.metric("다시 풀기 자동 채점", f"{score}/75점", help="관측 보고(25점)는 교육 담당자 채점이라 연습에서는 빠져요.")
+        _show_answer_key(attempt)
+        left, right = st.columns(2)
+        left.button("한 번 더 풀기", key="assessment_retry_again", on_click=_start_retry, args=(form,))
+        right.button("연습 끝내기", key="assessment_retry_stop", on_click=_stop_retry, type="primary")
+        return
+    st.button("연습 그만두기", key="assessment_retry_cancel", on_click=_stop_retry)
+    _run_steps(f"{form}_retry", form, attempt, cases, None)
 
 
 def show_assessment_results():
