@@ -167,3 +167,14 @@ def test_mascot_has_a_step_and_target_for_every_task():
     html = mascot_html(json.dumps({"page": "x", "steps": mascot_steps(page)}, ensure_ascii=False))
     inner = html[html.index("<script>") + len("<script>"):html.rindex("</script>")]
     assert not re.search(r"<[/\w!]", inner)
+
+
+def test_journey_mascot_explains_every_stage():
+    """A~E 코일 학습: 단계(A~E)마다 그 단계에 맞는 말풍선과 가리킬 위치가 있습니다."""
+    from page_guide import JOURNEY_STEPS, journey_mascot
+    assert [name[0] for name, _ in JOURNEY_STEPS] == list("ABCDE")
+    for step in range(len(JOURNEY_STEPS)):
+        name, steps = journey_mascot(step)
+        assert steps and all(item["html"] and item["targets"] for item in steps)
+    assert "선택 학습" in journey_mascot(0)[1][-1]["html"]
+    assert journey_mascot(99)[0].startswith("E")

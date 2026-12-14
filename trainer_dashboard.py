@@ -11,7 +11,8 @@ import pandas as pd
 from course import build_menus
 from course_quiz import completion, pass_needed
 from learning import REVIEW_CRITERIA, show_assessment_review, show_assessment_submission
-from records_db import RecordsError, report_submission_id
+from records_db import ACCESS_CODE_PREFIX, RecordsError, report_submission_id
+from study_session import format_code
 from app_logging import get_logger
 
 logger = get_logger("trainer_dashboard")
@@ -258,14 +259,23 @@ def _show_report(learner, case_id):
         st.text(feedback)
 
 
+def _code(learner):
+    """학습자가 이어하기에 쓰는 학습 코드. 코드가 발급되지 않은 예전 기록은 '—'."""
+    code = (learner.get("access_code") or "").removeprefix(ACCESS_CODE_PREFIX)
+    return format_code(code) if code else "—"
+
+
 def _learners(roster):
-    query = st.text_input("닉네임 검색").strip().casefold()
-    keys = [key for key, learner in roster.items() if query in learner["alias"].casefold()]
+    query = st.text_input("닉네임·학습 코드 검색",
+                          help="학습자가 코드를 잃어버렸을 때 닉네임으로 찾아 학습 코드를 알려 줄 수 있어요.").strip().casefold()
+    compact = query.replace("-", "")
+    keys = [key for key, learner in roster.items()
+            if query in learner["alias"].casefold() or (compact and compact in _code(learner).replace("-", "").casefold())]
     if not keys:
         st.info("조건에 맞는 학습 기록이 없습니다.")
         return
     st.dataframe([
-        {"닉네임": roster[key]["alias"], "최근 저장 단계": _position(roster[key])[0],
+        {"닉네임": roster[key]["alias"], "학습 코드": _code(roster[key]), "최근 저장 단계": _position(roster[key])[0],
          "코일": _position(roster[key])[1], "마지막 활동": _activity(roster[key])}
         for key in keys
     ], hide_index=True)
@@ -277,6 +287,7 @@ def _learners(roster):
     st.subheader(f"{learner['alias']}의 학습 기록")
     stage, coil = _position(learner)
     st.write(f"{stage} · 코일 {coil} · 마지막 활동 {_activity(learner)}")
+    st.caption(f"학습 코드 **{_code(learner)}** · 학습자가 이 코드로 이어서 학습할 수 있어요.")
     st.caption(f"예비 판단 {learner['judgments']}건 · DB 문항 응답 {learner['quiz_answers']}건")
     drafts = len(learner["progress"].get("practice_report_drafts", {}))
     if drafts:
