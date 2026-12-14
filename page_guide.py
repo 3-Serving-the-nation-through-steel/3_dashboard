@@ -39,7 +39,7 @@ PAGE_GUIDES = {
         "확인 문제를 맞히면 A~E 코일 학습(선택)과 이상 사례 분석이 함께 열려요.",
     ),
     MENU_JOURNEY: (
-        ("코일 하나를 골라 A부터 E까지 차례로 따라가요.",
+        ("코일 하나를 골라 **A 코일 선택 → B 공정 탐색 → C 정상 비교 → D 교육 자료 → E 문항 제출** 순서로 따라가요.",
          "선택 학습이라 건너뛰고 이상 사례 분석으로 가도 돼요."),
         "이상 사례 분석은 이미 열려 있어요.",
     ),
@@ -96,6 +96,51 @@ def _inline(text):
     return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escape(text))
 
 
+SIDEBAR_MENU = '[data-testid="stSidebar"] button'
+JOURNEY_SKIP = {"html": "A~E는 <b>선택 학습</b>이에요. 건너뛰고 <b>이상 사례 분석</b>으로 가도 수료에 문제없어요.",
+                "targets": [f"{SIDEBAR_MENU}|이상 사례 분석"]}
+# A~E 코일 학습은 한 화면 안에 다섯 단계가 있어, 지금 단계(journey_step 0~4)에 맞는 말풍선을 보여 줍니다.
+JOURNEY_STEPS = (
+    ("A 코일 선택", (
+        ("A~E는 코일 하나를 골라 <b>A 코일 선택 → B 공정 탐색 → C 정상 비교 → D 교육 자료 → E 문항 제출</b> "
+         "순서로 따라가는 학습이에요.", [".journey-steps"]),
+        ("처음이라면 <b>정상 코일로 따라가기</b>를 골라요. 익숙해지면 <b>내 판단부터 연습하기</b>도 해 봐요.",
+         [".st-key-journey_route", ".st-key-journey_routes"]),
+        ("<b>이 코일로 시작 →</b>을 누르면 B 공정 탐색으로 넘어가요.", [f"{MAIN} button|이 코일로 시작"]),
+    )),
+    ("B 공정 탐색", (
+        ("그림에서 <b>S1 → S5</b>를 차례로 눌러요. 스탠드는 압연기 한 대예요.", [f"{MAIN} iframe"]),
+        ("수치를 바꿔 가며 표와 그래프로 그 스탠드의 값을 확인해요.", [".st-key-journey_readings"]),
+        ("<b>정상 범위와 비교하기 →</b>를 누르면 C 정상 비교로 넘어가요.", [".st-key-journey_forward_1"]),
+    )),
+    ("C 정상 비교", (
+        ("스탠드와 수치를 골라요. <b>띠는 정상 범위</b>, <b>점은 이 코일의 관측값</b>이에요.",
+         [f'{MAIN} [data-testid="stSelectbox"]']),
+        ("점이 띠 밖이면 이상을 의심해요. 판단 연습 코일은 <b>예비 판단을 저장</b>해야 AI 예측이 열려요.",
+         [f"{MAIN} button|예비 판단 저장", ".st-key-journey_ai"]),
+        ("<b>교육 자료 확인하기 →</b>로 D 단계로 넘어가요.", [".st-key-journey_forward_2"]),
+    )),
+    ("D 교육 자료", (
+        ("이 코일과 연결된 교육 자료를 읽고, 앞에서 본 수치와 징후를 연결해 봐요.",
+         [f'{MAIN} [data-testid="stExpander"]', f'{MAIN} [data-testid="stAlert"]']),
+        ("<b>사례 문항 풀기 →</b>로 E 단계로 넘어가요.", [".st-key-journey_forward_3"]),
+    )),
+    ("E 문항 제출", (
+        ("보기를 고르고 마지막에 <b>사례 답안 제출</b>을 누르면 정답과 해설이 열려요.",
+         [f'{MAIN} [data-testid="stForm"]', f"{MAIN} button|다른 코일 선택"]),
+        ("다른 코일을 더 보거나 <b>이상 사례 분석</b>으로 넘어가요.",
+         [".st-key-journey_next_card", f"{SIDEBAR_MENU}|이상 사례 분석"]),
+    )),
+)
+
+
+def journey_mascot(step):
+    """A~E 단계(0~4)의 이름과 말풍선 단계."""
+    name, items = JOURNEY_STEPS[max(0, min(step, len(JOURNEY_STEPS) - 1))]
+    steps = [{"html": text, "targets": targets} for text, targets in items]
+    return name, steps + ([JOURNEY_SKIP] if step == 0 else [])
+
+
 def mascot_steps(page):
     """길라잡이 말풍선 단계: [{"html": 글, "targets": [선택자…]}]."""
     tasks, unlock = PAGE_GUIDES[page]
@@ -111,7 +156,13 @@ def mascot_steps(page):
 def show_mascot(page):
     if page not in PAGE_GUIDES:
         return
-    data = json.dumps({"page": page, "steps": mascot_steps(page)}, ensure_ascii=False)
+    title, steps = page, mascot_steps(page)
+    if page == MENU_JOURNEY:
+        state = st.session_state
+        step = state.get("journey_step", 0) if state.get("journey_case_id") else 0
+        stage, steps = journey_mascot(step)
+        title = f"{page} · {stage}"
+    data = json.dumps({"page": title, "steps": steps}, ensure_ascii=False)
     st.html(mascot_html(data), unsafe_allow_javascript=True)
 
 
