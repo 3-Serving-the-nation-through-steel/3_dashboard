@@ -415,6 +415,7 @@ def _ask_faq(item):
     history = st.session_state.setdefault("process_questions", [])
     history.append({"question": item.question, "answer": item.answer, "source": "faq"})
     del history[:-5]
+    st.session_state.helper_open_dialog = True
 
 
 def _show_faq_list():
@@ -428,6 +429,45 @@ def _show_faq_list():
         for index, item in enumerate(items):
             if item.category == category:
                 st.button(item.question, key=f"faq_{index}", type="tertiary", on_click=_ask_faq, args=(item,))
+
+
+def _show_conversation(history):
+    for turn in history:
+        with st.chat_message("user"):
+            st.text(turn["question"])
+        with st.chat_message("assistant"):
+            if turn["source"] == "fallback":
+                st.caption("AI에 연결하지 못해 내장 학습 자료에서 찾아봤습니다.")
+            st.markdown(turn["answer"])
+            st.caption({
+                "ai": "AI 답변 · ROLL WATCH 학습 자료 바탕",
+                "faq": "자주 묻는 질문 답변 · ROLL WATCH 학습 자료",
+            }.get(turn["source"], "답변 근거 · ROLL WATCH 미리보기 및 공정 용어 사전"))
+
+
+def _ask_question(question, provider, api_key):
+    history = st.session_state.setdefault("process_questions", [])
+    with st.spinner("질문에 맞는 설명을 찾는 중…"):
+        history.append(_answer_process_question(question, history, api_key, provider))
+        del history[:-5]
+
+
+# 사이드바는 좁아서 답이 작게 보였습니다. 질문하면 넓은 창을 열어 대화를 보여 주고, 창 안에서 이어서 물을 수 있게 합니다.
+@st.dialog("공정 질문 도우미", width="large")
+def _conversation_dialog(provider, api_key):
+    history = st.session_state.setdefault("process_questions", [])
+    with st.container(height=460, key="helper_conversation"):
+        _show_conversation(history)
+    with st.form("process_question_more", clear_on_submit=True):
+        question = st.text_input("이어서 물어보기", placeholder="예: 그럼 압연력은 어떻게 변해요?", max_chars=200)
+        ask = st.form_submit_button("질문하기")
+    if ask and question.strip():
+        _ask_question(question.strip(), provider, api_key)
+        st.rerun(scope="fragment")
+
+
+def _open_conversation():
+    st.session_state.helper_open_dialog = True
 
 
 def show_question_helper():
@@ -447,19 +487,9 @@ def show_question_helper():
             question = st.text_input("냉간압연이나 공정 용어에 대해 물어보세요", placeholder="예: 장력과 압연력은 어떻게 다른가요?", max_chars=200)
             ask = st.form_submit_button("질문하기")
         if ask and question.strip():
-            with st.spinner("질문에 맞는 설명을 찾는 중…"):
-                history.append(_answer_process_question(question.strip(), history, api_key, provider))
-                del history[:-5]
+            _ask_question(question.strip(), provider, api_key)
+            _open_conversation()
         if history:
-            with st.container(height=280):
-                for turn in history:
-                    with st.chat_message("user"):
-                        st.text(turn["question"])
-                    with st.chat_message("assistant"):
-                        if turn["source"] == "fallback":
-                            st.caption("AI에 연결하지 못해 내장 학습 자료에서 찾아봤습니다.")
-                        st.markdown(turn["answer"])
-                        st.caption({
-                            "ai": "AI 답변 · ROLL WATCH 학습 자료 바탕",
-                            "faq": "자주 묻는 질문 답변 · ROLL WATCH 학습 자료",
-                        }.get(turn["source"], "답변 근거 · ROLL WATCH 미리보기 및 공정 용어 사전"))
+            st.button(f"대화 크게 보기 ({len(history)})", key="helper_reopen", on_click=_open_conversation)
+    if st.session_state.pop("helper_open_dialog", False):
+        _conversation_dialog(provider, api_key)
