@@ -2,6 +2,8 @@
 
 AI 없이 정해진 글로 안내하므로 API 키가 필요 없습니다. 메뉴 이름은 course.py의 MENU_* 와 같아야 합니다.
 """
+import base64
+from functools import cache
 from html import escape
 import json
 from pathlib import Path
@@ -65,7 +67,7 @@ PAGE_GUIDES = {
 
 PAGES_WITH_TASK_BOX = {MENU_PREVIEW, MENU_JOURNEY}
 
-# 압파곰이 할 일마다 가리킬 화면 위치. PAGE_GUIDES의 할 일 순서와 같고, 마지막은 '다음 메뉴 여는 조건'입니다.
+# 길라잡이 캐릭터가 할 일마다 가리킬 화면 위치. PAGE_GUIDES의 할 일 순서와 같고, 마지막은 '다음 메뉴 여는 조건'입니다.
 # "선택자|글자"는 선택자에 맞는 것 중 그 글자가 들어 있는 첫 요소를 가리킵니다. 못 찾으면 다음 후보를 봅니다.
 MAIN = '[data-testid="stMain"]'
 NEXT_MENU = '.st-key-learning_navigation button:disabled'
@@ -97,7 +99,7 @@ def _inline(text):
 
 
 def mascot_steps(page):
-    """압파곰 말풍선 단계: [{"html": 글, "targets": [선택자…]}]."""
+    """길라잡이 말풍선 단계: [{"html": 글, "targets": [선택자…]}]."""
     tasks, unlock = PAGE_GUIDES[page]
     targets = GUIDE_TARGETS.get(page, ())
     steps = [{"html": _inline(task), "targets": list(targets[i]) if i < len(targets) else []}
@@ -115,10 +117,18 @@ def show_mascot(page):
     st.html(mascot_html(data), unsafe_allow_javascript=True)
 
 
+@cache
+def _pose_uri(name):
+    raw = _MASCOT.with_name("mascot").joinpath(f"{name}.webp").read_bytes()
+    return "data:image/webp;base64," + base64.b64encode(raw).decode("ascii")
+
+
 def mascot_html(data):
     """Streamlit의 HTML 정리기(DOMPurify)는 script 글 안에 '<div'처럼 태그 모양 글자가 있으면 script를 통째로 지웁니다.
     그래서 script 안의 '<'를 자바스크립트 문자열 표기 '\\x3c'로 바꿔 넣습니다(실행 결과는 같음)."""
     text = _MASCOT.read_text(encoding="utf-8").replace("__GUIDE_DATA__", data)
+    for name in ("wave", "point", "done"):
+        text = text.replace(f"__POSE_{name.upper()}__", _pose_uri(name))
     start, end = text.index("<script>") + len("<script>"), text.rindex("</script>")
     return text[:start] + re.sub(r"<(?=[/\w!])", r"\\x3c", text[start:end]) + text[end:]
 
