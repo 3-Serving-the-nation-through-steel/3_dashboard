@@ -20,8 +20,9 @@ logger = get_logger("trainer_dashboard")
 
 MENU = ("교육 현황", "교육 효과", "학습자 기록", "제출물 검토")
 KST = timezone(timedelta(hours=9))
-# 운영 가이드의 시험 기록 규칙: 배포 앱에서 시험할 때 닉네임을 [시험]으로 시작합니다.
-TEST_PREFIX = "[시험]"
+# 시험 기록 규칙: 운영 가이드의 [시험]과, 팀이 실제로 써 온 TEST_ (대소문자 무관)로 시작하는 닉네임은 시험 기록입니다.
+TEST_PREFIXES = ("[시험]", "test_")
+TEST_PREFIX_TEXT = "[시험] 또는 TEST_"
 STAGES = tuple(build_menus(has_pre_quiz=True, has_journey=True))
 # 저장된 화면이 없으면 앱은 첫 메뉴(냉간압연 미리보기)를 엽니다. 담당자 화면도 같은 곳으로 셉니다.
 FIRST_STAGE = STAGES[0]
@@ -59,7 +60,7 @@ def _idle_days(learner, now):
 
 
 def _is_test(learner):
-    return learner["alias"].startswith(TEST_PREFIX)
+    return learner["alias"].strip().casefold().startswith(TEST_PREFIXES)
 
 
 def _submissions(learner):
@@ -356,7 +357,7 @@ def show_trainer_dashboard(store, trainer, quiz_items=()):
     page = st.sidebar.radio("교육 담당자 메뉴", MENU, label_visibility="collapsed", key="trainer_menu")
     st.sidebar.button("최신 기록 불러오기")
     hide_tests = st.sidebar.toggle("시험 학습자 빼고 보기", value=True, key="trainer_hide_tests",
-                                   help=f"닉네임이 {TEST_PREFIX}으로 시작하는 학습자를 집계와 목록에서 빼요.")
+                                   help=f"닉네임이 {TEST_PREFIX_TEXT}로 시작하는 학습자를 집계와 목록에서 빼요.")
     if st.sidebar.button("코드 입력 화면으로", key="trainer_logout"):
         st.session_state.clear()
         st.rerun()
